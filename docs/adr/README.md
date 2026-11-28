@@ -9,7 +9,7 @@ Decisions that shape how Durables is built. Each record states the decision, why
 | [0003](0003-infrastructure-as-code.md)                   | Define and deploy the whole system with CDK Terrain; Wrangler is for local development only                                        |
 | [0004](0004-local-development.md)                        | Everything runs locally through Wrangler, with no Cloudflare account needed to test                                                |
 | [0005](0005-data-stores.md)                              | D1 for accounts, ownership and the search index; R2 for activity and version documents                                             |
-| [0006](0006-caching-and-rate-limits.md)                  | Published versions are cached at the edge indefinitely; publishing and reporting are rate-limited                                  |
+| [0006](0006-caching-and-rate-limits.md)                  | Versions are cached at the edge for good; publishing, the preview and reads are rate-limited; training crawlers are blocked        |
 | [0007](0007-sign-in-and-accounts.md)                     | Sign in through GitHub, GitLab, Google or Microsoft for identity only; tokens are never stored; handles are permanent              |
 | [0008](0008-detection-and-checks.md)                     | Detection is regex-based; checks run through a pluggable pipeline with an AI tier reserved                                         |
 | [0009](0009-analytics-and-privacy.md)                    | Cloudflare Web Analytics with no cookies; the smallest possible data footprint                                                     |
