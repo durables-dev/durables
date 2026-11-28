@@ -201,15 +201,17 @@ test("filters carried in from the address show as selected chips", async () => {
   await expect
     .element(sdkChip(opened, "Python"))
     .toHaveAttribute("aria-pressed", "true");
-  expect(pressedIn(opened, "Temporal SDK")).toEqual([
-    ["Any", false],
-    ["Python", true],
-    ["TypeScript", false],
-    [".NET", true],
-  ]);
-  expect(categoryGroupsShown(opened)).toEqual(
-    categoryGroupsWith("Stripe", "Amazon S3"),
-  );
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK"))
+    .toEqual([
+      ["Any", false],
+      ["Python", true],
+      ["TypeScript", false],
+      [".NET", true],
+    ]);
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith("Stripe", "Amazon S3"));
 });
 
 test("an address with no parameters asks for every activity, with Any on", async () => {
@@ -219,13 +221,17 @@ test("an address with no parameters asks for every activity, with Any on", async
   await expect.poll(() => cardCount(opened)).toBe(2);
   expect(calls).toEqual([firstCall]);
   await expect.element(searchBox(opened)).toHaveValue("");
-  expect(pressedIn(opened, "Temporal SDK")).toEqual([
-    ["Any", true],
-    ["Python", false],
-    ["TypeScript", false],
-    [".NET", false],
-  ]);
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith());
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK"))
+    .toEqual([
+      ["Any", true],
+      ["Python", false],
+      ["TypeScript", false],
+      [".NET", false],
+    ]);
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith());
 });
 
 test("a publisher in the address is asked for", async () => {
@@ -252,7 +258,9 @@ test("unknown SDK and chip values in the address are ignored", async () => {
   await expect
     .element(opened.screen.getByText("Twilio"))
     .not.toBeInTheDocument();
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith("Slack"));
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith("Slack"));
 });
 
 test("the chosen filters go to the api as chip, never as integration", async () => {
@@ -310,7 +318,9 @@ test("a category in the address is asked for and turns no chip on", async () => 
 
   await expect.poll(() => cardCount(opened)).toBe(1);
   expect(calls).toEqual([{ ...firstCall, category: "Payments" }]);
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith());
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith());
   expect(currentSearch(opened)).toEqual({
     words: "",
     sdks: [],
@@ -532,12 +542,14 @@ test("picking Any clears the other SDKs", async () => {
     .element(sdkChip(opened, "Any"))
     .toHaveAttribute("aria-pressed", "true");
   expect(currentSearch(opened).sdks).toEqual([]);
-  expect(pressedIn(opened, "Temporal SDK")).toEqual([
-    ["Any", true],
-    ["Python", false],
-    ["TypeScript", false],
-    [".NET", false],
-  ]);
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK"))
+    .toEqual([
+      ["Any", true],
+      ["Python", false],
+      ["TypeScript", false],
+      [".NET", false],
+    ]);
 });
 
 test("picking an SDK turns Any off, and clearing every SDK returns to Any", async () => {
@@ -597,7 +609,9 @@ test("the sidebar shows Temporal SDK first, then the five category headings with
       "Payments",
       "Workflow patterns",
     ]);
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith());
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith());
   for (const { name, help } of categoryGroups) {
     await expect
       .element(sidebar(opened).getByRole("group", { name, exact: true }))
@@ -651,8 +665,12 @@ test("clicking a filter turns on that filter alone, and clicking it again turns 
   await expect
     .element(filterChip(opened, "Polling"))
     .toHaveAttribute("aria-pressed", "true");
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith("Polling"));
-  expect(pressedIn(opened, "Temporal SDK")[0]).toEqual(["Any", true]);
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith("Polling"));
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK")[0])
+    .toEqual(["Any", true]);
   expect(currentSearch(opened)).toEqual({
     words: "",
     sdks: [],
@@ -665,7 +683,9 @@ test("clicking a filter turns on that filter alone, and clicking it again turns 
   await expect
     .element(filterChip(opened, "Polling"))
     .toHaveAttribute("aria-pressed", "false");
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith());
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith());
   expect(currentSearch(opened)).toEqual({ words: "", sdks: [], chips: [] });
 });
 
@@ -676,9 +696,9 @@ test("filters on under two headings both show as on", async () => {
   await expect
     .element(filterChip(opened, "Slack"))
     .toHaveAttribute("aria-pressed", "true");
-  expect(categoryGroupsShown(opened)).toEqual(
-    categoryGroupsWith("Slack", "Polling"),
-  );
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith("Slack", "Polling"));
 });
 
 test("no Integrates with list, and no word chip, appears on the page", async () => {
@@ -787,8 +807,12 @@ test("Clear (n) counts each SDK, each filter, the category and the publisher, no
   await expect
     .poll(() => currentSearch(opened))
     .toEqual({ words: "charge card", sdks: [], chips: [] });
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith());
-  expect(pressedIn(opened, "Temporal SDK")[0]).toEqual(["Any", true]);
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith());
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK")[0])
+    .toEqual(["Any", true]);
   await expect
     .poll(() => calls.at(-1))
     .toEqual({ ...firstCall, q: "charge card" });
@@ -1289,8 +1313,12 @@ test("Clear filters removes every SDK, chip, the category and the publisher, and
   await expect
     .poll(() => calls.at(-1))
     .toEqual({ ...firstCall, q: "charge card" });
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith());
-  expect(pressedIn(opened, "Temporal SDK")[0]).toEqual(["Any", true]);
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith());
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK")[0])
+    .toEqual(["Any", true]);
   await expect.element(searchBox(opened)).toHaveValue("charge card");
 });
 
@@ -1591,7 +1619,9 @@ test("when the catalog cannot be read, the page still renders with Any as the on
   await failed;
 
   await expect.poll(() => cardCount(opened)).toBe(2);
-  expect(pressedIn(opened, "Temporal SDK")).toEqual([["Any", true]]);
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK"))
+    .toEqual([["Any", true]]);
   expect(calls).toEqual([{ ...firstCall, chips: ["Stripe"] }]);
 });
 

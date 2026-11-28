@@ -405,7 +405,9 @@ test("the panel shows the SDK chips with Any on, then the five category headings
     "Payments",
     "Workflow patterns",
   ]);
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith());
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith());
   for (const { name, help } of categoryGroups) {
     await expect
       .element(opened.screen.getByRole("group", { name, exact: true }))
@@ -461,8 +463,12 @@ test("when the catalog cannot be read, Home still renders and the only SDK chip 
   await expect
     .element(opened.screen.getByText("What runtime are you using?"))
     .toBeVisible();
-  expect(pressedIn(opened, "Temporal SDK")).toEqual([["Any", true]]);
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith());
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK"))
+    .toEqual([["Any", true]]);
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith());
   await expect.element(searchBox(opened)).toBeVisible();
 });
 
@@ -479,12 +485,14 @@ test("picking Any while other SDKs are on clears them", async () => {
     .toHaveAttribute("aria-pressed", "false");
 
   await sdkChip(opened, "Any").click();
-  expect(pressedIn(opened, "Temporal SDK")).toEqual([
-    ["Any", true],
-    ["Python", false],
-    ["TypeScript", false],
-    [".NET", false],
-  ]);
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK"))
+    .toEqual([
+      ["Any", true],
+      ["Python", false],
+      ["TypeScript", false],
+      [".NET", false],
+    ]);
 });
 
 test("several SDKs can be on, and taking them all off returns to Any", async () => {
@@ -493,12 +501,14 @@ test("several SDKs can be on, and taking them all off returns to Any", async () 
 
   await sdkChip(opened, "Python").click();
   await sdkChip(opened, "TypeScript").click();
-  expect(pressedIn(opened, "Temporal SDK")).toEqual([
-    ["Any", false],
-    ["Python", true],
-    ["TypeScript", true],
-    [".NET", false],
-  ]);
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK"))
+    .toEqual([
+      ["Any", false],
+      ["Python", true],
+      ["TypeScript", true],
+      [".NET", false],
+    ]);
 
   await sdkChip(opened, "Python").click();
   await sdkChip(opened, "TypeScript").click();
@@ -514,14 +524,14 @@ test("several filters can be on together, under one heading and under two", asyn
   await filterChip(opened, "OpenAI").click();
   await filterChip(opened, "Groq").click();
   await filterChip(opened, "Saga").click();
-  expect(categoryGroupsShown(opened)).toEqual(
-    categoryGroupsWith("OpenAI", "Groq", "Saga"),
-  );
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith("OpenAI", "Groq", "Saga"));
 
   await filterChip(opened, "Groq").click();
-  expect(categoryGroupsShown(opened)).toEqual(
-    categoryGroupsWith("OpenAI", "Saga"),
-  );
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith("OpenAI", "Saga"));
 });
 
 // Criteria 5 and 7: Clear filters shows only while a filter is on, and resets both
@@ -547,13 +557,17 @@ test("Clear filters shows while a filter is on and resets both filters", async (
   await filterChip(opened, "Postgres").click();
 
   await clearFilters(opened).click();
-  expect(pressedIn(opened, "Temporal SDK")).toEqual([
-    ["Any", true],
-    ["Python", false],
-    ["TypeScript", false],
-    [".NET", false],
-  ]);
-  expect(categoryGroupsShown(opened)).toEqual(categoryGroupsWith());
+  await expect
+    .poll(() => pressedIn(opened, "Temporal SDK"))
+    .toEqual([
+      ["Any", true],
+      ["Python", false],
+      ["TypeScript", false],
+      [".NET", false],
+    ]);
+  await expect
+    .poll(() => categoryGroupsShown(opened))
+    .toEqual(categoryGroupsWith());
   await expect.element(clearFilters(opened)).not.toBeInTheDocument();
   await expect.element(filtersButton(opened)).toHaveAccessibleName("Filters");
 });
