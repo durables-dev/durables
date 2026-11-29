@@ -77,6 +77,16 @@ describe("onError", () => {
     });
   });
 
+  test("answers a ProblemError with the headers its problem defines", async () => {
+    const response = await appThrowing(
+      new ProblemError({ status: 429, headers: { "Retry-After": "60" } }),
+    ).request("/");
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("60");
+    expect(response.headers.get("Content-Type")).toBe(problemContentType);
+  });
+
   test("keeps the status of a 4xx HTTPException without its message", async () => {
     const response = await appThrowing(
       new HTTPException(413, { message: "internal limit detail" }),

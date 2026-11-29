@@ -93,3 +93,41 @@ describe("ProblemError", () => {
     });
   });
 });
+
+describe("problem headers", () => {
+  test("puts a problem's headers on the response, never in the body", async () => {
+    const error = new ProblemError({
+      status: 429,
+      headers: { "Retry-After": "60" },
+    });
+    const app = new Hono().get("/", (c) =>
+      problemResponse(c, error.problem, error.headers),
+    );
+
+    const response = await app.request("/");
+
+    expect(response.headers.get("Retry-After")).toBe("60");
+    expect(response.headers.get("Content-Type")).toBe(problemContentType);
+    expect(await response.json()).toEqual({
+      type: "about:blank",
+      title: "Too Many Requests",
+      status: 429,
+    });
+  });
+
+  test("never lets a problem's headers replace the content type", async () => {
+    const app = new Hono().get("/", (c) =>
+      problemResponse(c, problem({ status: 429 }), {
+        "Content-Type": "text/plain",
+      }),
+    );
+
+    const response = await app.request("/");
+
+    expect(response.headers.get("Content-Type")).toBe(problemContentType);
+  });
+
+  test("gives a problem with no headers none", () => {
+    expect(new ProblemError({ status: 404 }).headers).toEqual({});
+  });
+});
