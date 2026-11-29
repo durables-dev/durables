@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { CloudflareProvider } from "./.gen/providers/cloudflare/provider";
 import { Analytics } from "./src/analytics";
 import { stateBucketName, workerName } from "./src/config";
+import { Crawlers } from "./src/crawlers";
 import { Domain } from "./src/domain";
 import { Migrations } from "./src/migrations";
 import { Storage } from "./src/storage";
@@ -86,6 +87,7 @@ class DurablesStack extends TerraformStack {
       dependsOn: [worker.deployment],
     });
     new Analytics(this, "analytics", { accountId, zoneId });
+    new Crawlers(this, "crawlers", { zoneId });
   }
 }
 
