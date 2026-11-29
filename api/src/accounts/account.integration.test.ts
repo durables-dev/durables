@@ -208,8 +208,14 @@ describe("DELETE /api/account", () => {
       }
       for (const address of [...owner.listed, owner.removed]) {
         const base = `http://localhost/api/activities/${address.handle}/${address.name}`;
+        // Version reads are limited per client (ADR 0006), so this read brings its own address.
+        const [a = 0, b = 0, c = 0] = crypto.getRandomValues(new Uint8Array(3));
         expect(
-          (await exports.default.fetch(`${base}/versions/1.0.0`)).status,
+          (
+            await exports.default.fetch(`${base}/versions/1.0.0`, {
+              headers: { "CF-Connecting-IP": `10.${a}.${b}.${c}` },
+            })
+          ).status,
         ).toBe(200);
         expect((await exports.default.fetch(base)).status).toBe(200);
       }

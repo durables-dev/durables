@@ -95,7 +95,19 @@ const versionPath = ({ handle, name, version }: Address) =>
 const listingPath = ({ handle, name }: Address) =>
   `/api/activities/${encodeURIComponent(handle)}/${encodeURIComponent(name)}`;
 
-const get = (path: string) => exports.default.fetch(`http://localhost${path}`);
+/**
+ * A connecting address no other read uses. Version reads are limited per client (ADR 0006), so
+ * each read here brings its own address and never spends another test's budget.
+ */
+const freshAddress = () => {
+  const [a = 0, b = 0, c = 0] = crypto.getRandomValues(new Uint8Array(3));
+  return `10.${a}.${b}.${c}`;
+};
+
+const get = (path: string) =>
+  exports.default.fetch(`http://localhost${path}`, {
+    headers: { "CF-Connecting-IP": freshAddress() },
+  });
 
 /** A 404 Problem Details response that nothing may keep for good. */
 const expectNotFound = async (response: Response) => {

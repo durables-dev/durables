@@ -21,6 +21,7 @@ import {
 } from "../http/cache-control";
 import { ProblemError } from "../http/problem";
 import { publisherLimitKey } from "../http/rate-limits";
+import { limitRead } from "../http/read-limit";
 import { problemOnInvalid } from "../http/validation";
 import { registeredSdks } from "../sdks/registry";
 import { generateSnippets } from "../snippets/snippets";
@@ -90,6 +91,17 @@ const publishRateLimit = () =>
     if (!success) {
       throw publishLimited();
     }
+    await next();
+  });
+
+/**
+ * The version read limit (ADR 0006), checked before the cache so a cached version still counts.
+ * A refusal is thrown before the cache middleware runs, so it is never stored and never carries
+ * the long-cache header.
+ */
+const versionReadLimit = () =>
+  createMiddleware<AppEnv>(async (c, next) => {
+    await limitRead(c.var.versionLimit, c);
     await next();
   });
 
@@ -336,7 +348,9 @@ export const activities = new Hono<AppEnv>()
   )
   .get(
     "/:handle/:name/versions/:version",
-    // Only a 200 is stored and given the long-cache header, so a 404 is never kept.
+    // The limit comes first: the cache answers without running anything after it.
+    versionReadLimit(),
+    // Only a 200 is stored and given the long-cache header, so a 404 or a 429 is never kept.
     cache({ cacheName: versionCacheName, cacheControl: versionCacheControl }),
     async (c) => {
       const address = c.req.param();
