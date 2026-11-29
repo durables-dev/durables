@@ -26,6 +26,7 @@ import type {
   PublishResponse,
   VersionResponse,
 } from "./responses";
+import { freshAddress } from "../http/read-limit-testing";
 
 // Publishing over HTTP against the real Worker, with real local D1 and R2 (api/CONVENTIONS.md).
 // Each test signs in as a new publisher, so rate limits and addresses never collide.
@@ -145,7 +146,10 @@ const publish = (
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 
-const get = (path: string) => exports.default.fetch(`http://localhost${path}`);
+const get = (path: string) =>
+  exports.default.fetch(`http://localhost${path}`, {
+    headers: { "CF-Connecting-IP": freshAddress() },
+  });
 
 const addressOf = (handle: string, name: string): Address => ({
   handle,

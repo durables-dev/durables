@@ -6,6 +6,7 @@ import {
   limitRead,
   readLimitedType,
 } from "./read-limit";
+import { freshAddress } from "./read-limit-testing";
 
 // The read limits against the real local rate-limit bindings wrangler.toml declares. No route
 // applies them yet, so a bare app around the API foundation stands in for the read routes.
@@ -24,12 +25,6 @@ const read = (
   path: "/browse" | "/version",
   headers: Record<string, string> = {},
 ) => Promise.resolve(readApp().request(path, { headers }, env));
-
-/** An IPv4 address no other test uses, so each test starts with a full budget. */
-const freshAddress = () => {
-  const [a = 0, b = 0, c = 0] = crypto.getRandomValues(new Uint8Array(3));
-  return `10.${a}.${b}.${c}`;
-};
 
 /** The first four groups of a /64 no other test uses. */
 const freshPrefix = () => {
