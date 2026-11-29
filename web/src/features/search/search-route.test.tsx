@@ -464,6 +464,35 @@ test("pressing Enter submits the words, puts them in the address and sorts by re
   await expect.element(searchBox(opened)).toHaveValue("charge card");
 });
 
+test("clicking Search beside the box submits the words, like Enter", async () => {
+  const calls = serveBrowse(testCards(4));
+  const opened = await openAt(searchAddress({ sdks: ["Python"] }));
+  await expect
+    .element(opened.screen.getByText("4 activities · sorted by newest"))
+    .toBeVisible();
+
+  await searchBox(opened).fill("charge card");
+  await opened.screen
+    .getByRole("search")
+    .getByRole("button", { name: "Search", exact: true })
+    .click();
+
+  await expect
+    .element(opened.screen.getByText("4 activities · sorted by relevance"))
+    .toBeVisible();
+  expect(currentSearch(opened)).toEqual({
+    words: "charge card",
+    sdks: ["Python"],
+    chips: [],
+  });
+  expect(calls.at(-1)).toEqual({
+    ...firstCall,
+    q: "charge card",
+    sdks: ["Python"],
+  });
+  await expect.element(searchBox(opened)).toHaveValue("charge card");
+});
+
 test("typing words without pressing Enter sends no request", async () => {
   const calls = serveBrowse(testCards(2));
   const opened = await openAt("/search");

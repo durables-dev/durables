@@ -1,5 +1,6 @@
 import { FilterChips } from "@/components/filter-chips";
 import { PageTitle } from "@/components/page-title";
+import { SearchButton } from "@/components/search-button";
 import { SearchField } from "@/components/search-field";
 import { searchAddress, type Search } from "@/lib/search-address";
 import { activeFilterCount, everything } from "@/lib/search-filters";
@@ -84,9 +85,7 @@ export function HomePage() {
           </div>
         ) : null}
         <div className={styles["actions"]}>
-          <button type="submit" className={styles["submit"]}>
-            Search
-          </button>
+          <SearchButton />
         </div>
       </form>
       <div className={styles["browse"]}>

@@ -147,19 +147,6 @@
   text-decoration: none;
 }
 
-.submit {
-  height: 36px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-family: var(--font-body);
-  font-size: var(--text-small);
-  font-weight: 600;
-  cursor: pointer;
-}
-
 @media (max-width: 640px) {
   .hero {
     padding-top: 48px;
