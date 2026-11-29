@@ -13,6 +13,7 @@ import {
   type VersionDocument,
 } from "../storage/storage";
 import type { VersionResponse } from "./responses";
+import { freshAddress } from "../http/read-limit-testing";
 
 // The version read limit (ADR 0006): 30 reads a minute per client, checked before the cache, so
 // a cached version still counts. Requests go to the production app with an execution context
@@ -63,12 +64,6 @@ const publish = async (): Promise<Address> => {
 
 const versionPath = ({ handle, name, version }: Address) =>
   `/api/activities/${encodeURIComponent(handle)}/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}`;
-
-/** An IPv4 address no other test uses, so each client starts with a full budget. */
-const freshAddress = () => {
-  const [a = 0, b = 0, c = 0] = crypto.getRandomValues(new Uint8Array(3));
-  return `10.${a}.${b}.${c}`;
-};
 
 const from = (address: string) => ({ [connectingAddressHeader]: address });
 

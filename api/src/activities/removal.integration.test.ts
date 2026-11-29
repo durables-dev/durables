@@ -17,6 +17,7 @@ import type {
   ListingResponse,
   VersionResponse,
 } from "./responses";
+import { freshAddress } from "../http/read-limit-testing";
 
 // Taking an activity out of search and returning it, over HTTP, against the real Worker with
 // real local D1 and R2 (api/CONVENTIONS.md). Each test seeds its own account and listing, and
@@ -154,15 +155,6 @@ const returnToSearch = (
   cookie: string | undefined,
   headers?: Record<string, string>,
 ) => send("DELETE", listing, cookie, headers);
-
-/**
- * A connecting address no other read uses. Version reads are limited per client (ADR 0006), so
- * each read here brings its own address and never spends another test's budget.
- */
-const freshAddress = () => {
-  const [a = 0, b = 0, c = 0] = crypto.getRandomValues(new Uint8Array(3));
-  return `10.${a}.${b}.${c}`;
-};
 
 const get = (path: string) =>
   exports.default.fetch(`http://localhost${path}`, {

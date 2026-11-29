@@ -15,6 +15,7 @@ import {
   type VersionDocument,
 } from "../storage/storage";
 import type { ListingResponse, VersionResponse } from "./responses";
+import { freshAddress } from "../http/read-limit-testing";
 
 // Reading a published activity over HTTP, against real local D1 and R2. Tests assert the
 // cache headers each response carries, not that the edge honours them (api/CONVENTIONS.md).
@@ -94,15 +95,6 @@ const versionPath = ({ handle, name, version }: Address) =>
 
 const listingPath = ({ handle, name }: Address) =>
   `/api/activities/${encodeURIComponent(handle)}/${encodeURIComponent(name)}`;
-
-/**
- * A connecting address no other read uses. Version reads are limited per client (ADR 0006), so
- * each read here brings its own address and never spends another test's budget.
- */
-const freshAddress = () => {
-  const [a = 0, b = 0, c = 0] = crypto.getRandomValues(new Uint8Array(3));
-  return `10.${a}.${b}.${c}`;
-};
 
 const get = (path: string) =>
   exports.default.fetch(`http://localhost${path}`, {
