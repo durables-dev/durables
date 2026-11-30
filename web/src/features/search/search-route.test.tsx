@@ -1,9 +1,16 @@
 import "@/styles/global.css";
 import { routes } from "@/app/router";
+import { retryQuery } from "@/lib/query-retry";
 import { readSearch, searchAddress } from "@/lib/search-address";
 import { testCatalogSdks } from "../../../test/sdk-catalog";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, expect, test } from "vitest";
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { TestProviders } from "../../../test/test-providers";
@@ -23,6 +30,7 @@ import {
 } from "../../../test/serve-sdk-catalog";
 import {
   gate,
+  readLimitSeconds,
   serveBrowse,
   testCard,
   testCards,
@@ -1691,4 +1699,281 @@ test("every result card's SDK tag looks the same, whatever the SDK", async () =>
     });
   expect(looks).toHaveLength(8);
   expect(new Set(looks).size).toBe(1);
+});
+
+// The read limit: the limit message on search results (DUR-144)
+
+const limitHeading = "Too many searches in a short time";
+const limitLine = "You can search again in a minute.";
+
+/** The providers with the app's own retry policy, so a test sees whether a refusal is retried. */
+function RetryingProviders({ children }: { children: ReactNode }) {
+  const [client] = useState(
+    () =>
+      new QueryClient({ defaultOptions: { queries: { retry: retryQuery } } }),
+  );
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
+/** Fakes only the countdown's interval, so the locators' polling and Query keep real time. */
+function fakeCountdown() {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  focusManager.setFocused(undefined);
+});
+
+/** Lets the whole countdown run out. */
+function runOutCountdown() {
+  vi.advanceTimersByTime(readLimitSeconds * 1000);
+}
+
+function limitMessage({ screen }: Opened) {
+  return screen.getByRole("heading", { name: limitHeading });
+}
+
+function countdownButton({ screen }: Opened, seconds = readLimitSeconds) {
+  return screen.getByRole("button", {
+    name: `Try again in ${String(seconds)} seconds`,
+    exact: true,
+  });
+}
+
+function tryAgain({ screen }: Opened) {
+  return screen.getByRole("button", { name: "Try again", exact: true });
+}
+
+/** Whether the second element comes after the first in the page. */
+function follows(first: Element, second: Element) {
+  return Boolean(
+    first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+}
+
+test("a refused first batch shows the limit message in place of the results", async () => {
+  serveBrowse(testCards(2), { refuses: () => true });
+  const opened = await openAt("/search");
+
+  await expect.element(limitMessage(opened)).toBeVisible();
+  await expect.element(opened.screen.getByText(limitLine)).toBeVisible();
+  await expect.element(countdownButton(opened)).toBeDisabled();
+  expect(cards(opened).elements()).toHaveLength(0);
+  await expect
+    .element(opened.screen.getByText("Something went wrong"))
+    .not.toBeInTheDocument();
+});
+
+test("a refused first batch keeps the search box and the filters", async () => {
+  serveBrowse(testCards(2), { refuses: () => true });
+  const opened = await openAt("/search");
+  await expect.element(limitMessage(opened)).toBeVisible();
+
+  await expect.element(searchBox(opened)).toBeVisible();
+  await expect.element(sidebar(opened)).toBeVisible();
+  await expect.element(sdkChip(opened, "Python")).toBeEnabled();
+});
+
+test("a refused first batch hides the count line", async () => {
+  serveBrowse(testCards(2), { refuses: () => true });
+  const opened = await openAt("/search");
+  await expect.element(limitMessage(opened)).toBeVisible();
+
+  await expect
+    .element(opened.screen.getByText(/activit(y|ies) · sorted by/))
+    .not.toBeInTheDocument();
+});
+
+test("a selected filter stays selected after a refusal", async () => {
+  serveBrowse(testCards(2), { refuses: () => true });
+  const opened = await openAt(
+    searchAddress({ sdks: ["Python"], chips: ["Stripe"] }),
+  );
+  await expect.element(limitMessage(opened)).toBeVisible();
+
+  await expect
+    .element(sdkChip(opened, "Python"))
+    .toHaveAttribute("aria-pressed", "true");
+  await expect
+    .element(filterChip(opened, "Stripe"))
+    .toHaveAttribute("aria-pressed", "true");
+  expect(currentSearch(opened).sdks).toEqual(["Python"]);
+  expect(currentSearch(opened).chips).toEqual(["Stripe"]);
+});
+
+test("a refused later batch keeps the loaded cards and shows the message under the last card", async () => {
+  serveBrowse(testCards(120), { refuses: (call) => call.cursor !== null });
+  const opened = await openAt("/search");
+  await expect.poll(() => cardCount(opened)).toBe(50);
+
+  scrollToEnd(opened);
+
+  await expect.element(limitMessage(opened)).toBeVisible();
+  await expect.element(opened.screen.getByText(limitLine)).toBeVisible();
+  await expect.element(countdownButton(opened)).toBeDisabled();
+  expect(cardCount(opened)).toBe(50);
+  expect(
+    cards(opened)
+      .elements()
+      .map((card) => card.querySelector("h2")?.textContent),
+  ).toEqual(testCards(50).map((card) => card.title));
+  expect(
+    follows(cards(opened).last().element(), limitMessage(opened).element()),
+  ).toBe(true);
+  await expect
+    .element(opened.screen.getByText("120 activities · sorted by newest"))
+    .toBeVisible();
+});
+
+test("a refused later batch no longer says More activities could not be loaded", async () => {
+  serveBrowse(testCards(120), { refuses: (call) => call.cursor !== null });
+  const opened = await openAt("/search");
+  await expect.poll(() => cardCount(opened)).toBe(50);
+
+  scrollToEnd(opened);
+
+  await expect.element(limitMessage(opened)).toBeVisible();
+  await expect
+    .element(opened.screen.getByText("More activities could not be loaded."))
+    .not.toBeInTheDocument();
+});
+
+test("Try again after the countdown loads the refused first batch", async () => {
+  fakeCountdown();
+  let refusing = true;
+  const calls = serveBrowse(testCards(2), { refuses: () => refusing });
+  const opened = await openAt(searchAddress({ sdks: ["Python"] }));
+  await expect.element(countdownButton(opened)).toBeDisabled();
+
+  runOutCountdown();
+  await expect.element(tryAgain(opened)).toBeEnabled();
+  refusing = false;
+  await tryAgain(opened).click();
+
+  await expect.poll(() => cardCount(opened)).toBe(2);
+  await expect.element(limitMessage(opened)).not.toBeInTheDocument();
+  expect(calls).toHaveLength(2);
+  expect(calls[1]).toEqual(calls[0]);
+});
+
+test("Try again after the countdown loads the refused next batch", async () => {
+  fakeCountdown();
+  let refusing = true;
+  const calls = serveBrowse(testCards(120), {
+    refuses: (call) => call.cursor !== null && refusing,
+  });
+  const opened = await openAt("/search");
+  await expect.poll(() => cardCount(opened)).toBe(50);
+  scrollToEnd(opened);
+  await expect.element(countdownButton(opened)).toBeDisabled();
+
+  runOutCountdown();
+  await expect.element(tryAgain(opened)).toBeEnabled();
+  refusing = false;
+  await tryAgain(opened).click();
+
+  await expect.poll(() => cardCount(opened)).toBe(100);
+  await expect.element(limitMessage(opened)).not.toBeInTheDocument();
+  expect(calls.at(-1)?.cursor).toBe("50");
+});
+
+test("a repeated refusal of the first batch shows the message again with a fresh countdown", async () => {
+  fakeCountdown();
+  const calls = serveBrowse(testCards(2), { refuses: () => true });
+  const opened = await openAt("/search");
+  await expect.element(countdownButton(opened)).toBeDisabled();
+
+  runOutCountdown();
+  await tryAgain(opened).click();
+
+  await expect.poll(() => calls.length).toBe(2);
+  await expect.element(countdownButton(opened)).toBeDisabled();
+  await expect.element(limitMessage(opened)).toBeVisible();
+});
+
+test("a repeated refusal of the next batch shows the message again with a fresh countdown", async () => {
+  fakeCountdown();
+  const calls = serveBrowse(testCards(120), {
+    refuses: (call) => call.cursor !== null,
+  });
+  const opened = await openAt("/search");
+  await expect.poll(() => cardCount(opened)).toBe(50);
+  scrollToEnd(opened);
+  await expect.element(countdownButton(opened)).toBeDisabled();
+
+  runOutCountdown();
+  await tryAgain(opened).click();
+
+  await expect.poll(() => calls.length).toBe(3);
+  await expect.element(countdownButton(opened)).toBeDisabled();
+  expect(cardCount(opened)).toBe(50);
+});
+
+test("a refused background refetch keeps the cards and shows no message", async () => {
+  let refusing = false;
+  const calls = serveBrowse(testCards(2), { refuses: () => refusing });
+  const opened = await openAt("/search");
+  await expect.poll(() => cardCount(opened)).toBe(2);
+
+  refusing = true;
+  // Leaving the tab and coming back, which refetches the results.
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+
+  await expect.poll(() => calls.length).toBe(2);
+  await settle();
+  expect(cardCount(opened)).toBe(2);
+  await expect.element(limitMessage(opened)).not.toBeInTheDocument();
+  await expect
+    .element(opened.screen.getByText("Something went wrong"))
+    .not.toBeInTheDocument();
+  await expect
+    .element(opened.screen.getByText("2 activities · sorted by newest"))
+    .toBeVisible();
+});
+
+test("a 429 that is not the read limit shows the existing failed-load state", async () => {
+  worker.use(
+    http.get("/api/activities", () =>
+      HttpResponse.json(
+        {
+          type: "https://durables.dev/problems/publish-limited",
+          title: "Too many publishes",
+          status: 429,
+        },
+        {
+          status: 429,
+          headers: { "Content-Type": "application/problem+json" },
+        },
+      ),
+    ),
+  );
+  const opened = await openAt("/search");
+
+  await expect
+    .element(
+      opened.screen.getByRole("heading", { name: "Something went wrong" }),
+    )
+    .toBeVisible();
+  await expect.element(limitMessage(opened)).not.toBeInTheDocument();
+});
+
+test("with the app's retry policy, the message shows after one request and no retry", async () => {
+  const calls = serveBrowse(testCards(2), { refuses: () => true });
+  const router = createMemoryRouter(routes, { initialEntries: ["/search"] });
+  const screen = await render(<RouterProvider router={router} />, {
+    wrapper: RetryingProviders,
+  });
+
+  await expect
+    .element(screen.getByRole("heading", { name: limitHeading }))
+    .toBeVisible();
+  expect(calls).toHaveLength(1);
+  await expect
+    .element(screen.getByText("Something went wrong"))
+    .not.toBeInTheDocument();
+  // Long enough for the first of Query's retries, a second after the failure.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(calls).toHaveLength(1);
 });

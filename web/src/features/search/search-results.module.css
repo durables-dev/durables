@@ -68,7 +68,9 @@
   gap: 12px;
 }
 
-.empty {
+/* The empty state, and the limit message in place of the first batch. */
+.empty,
+.limited {
   padding: 56px 24px;
   border: 1px dashed var(--border);
   border-radius: var(--radius-panel);
@@ -77,6 +79,12 @@
   align-items: center;
   gap: 12px;
   text-align: center;
+}
+
+/* The limit message under the last card. Its heading takes the page's colour, not the
+   muted colour of the list's end. */
+.limited-more {
+  color: var(--fg);
 }
 
 .message-heading {
