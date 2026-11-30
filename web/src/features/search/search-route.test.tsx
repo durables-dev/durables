@@ -1933,6 +1933,41 @@ test("a refused background refetch keeps the cards and shows no message", async 
     .toBeVisible();
 });
 
+test("returning to the tab while a refused next batch counts down keeps the message and asks for nothing", async () => {
+  const calls = serveBrowse(testCards(120), {
+    refuses: (call) => call.cursor !== null,
+  });
+  const opened = await openAt("/search");
+  await expect.poll(() => cardCount(opened)).toBe(50);
+  scrollToEnd(opened);
+  await expect.element(countdownButton(opened)).toBeDisabled();
+
+  // Leaving the tab and coming back.
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await settle();
+
+  expect(calls).toHaveLength(2);
+  expect(cardCount(opened)).toBe(50);
+  await expect.element(limitMessage(opened)).toBeVisible();
+  await expect.element(countdownButton(opened)).toBeDisabled();
+});
+
+test("returning to the tab after a refused first batch asks for nothing until Try again", async () => {
+  const calls = serveBrowse(testCards(2), { refuses: () => true });
+  const opened = await openAt("/search");
+  await expect.element(countdownButton(opened)).toBeDisabled();
+
+  // Leaving the tab and coming back.
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await settle();
+
+  expect(calls).toHaveLength(1);
+  await expect.element(limitMessage(opened)).toBeVisible();
+  await expect.element(countdownButton(opened)).toBeDisabled();
+});
+
 test("a 429 that is not the read limit shows the existing failed-load state", async () => {
   worker.use(
     http.get("/api/activities", () =>
