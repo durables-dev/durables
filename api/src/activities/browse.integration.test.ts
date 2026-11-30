@@ -1,5 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
+import { freshAddress } from "../http/read-limit-testing";
 import type { Sdk } from "../sdks/sdk-list";
 import {
   seedAccount,
@@ -85,8 +86,11 @@ const browsePath = (query: Query = {}) => {
   return search === "" ? "/api/activities" : `/api/activities?${search}`;
 };
 
+// Browse is limited per client (ADR 0006), so each request brings its own connecting address.
 const get = (query?: Query) =>
-  exports.default.fetch(`http://localhost${browsePath(query)}`);
+  exports.default.fetch(`http://localhost${browsePath(query)}`, {
+    headers: { "CF-Connecting-IP": freshAddress() },
+  });
 
 const browse = async (query?: Query): Promise<BrowseResponse> => {
   const response = await get(query);
