@@ -1,4 +1,5 @@
 import { api } from "@/lib/api-client";
+import { refetchUnlessReadLimited } from "@/lib/read-limit";
 import type { Search } from "@/lib/search-address";
 import { infiniteQueryOptions } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
@@ -38,5 +39,7 @@ export function browseQuery({
       ),
     initialPageParam: firstBatch,
     getNextPageParam: (batch) => batch.nextCursor,
+    refetchOnWindowFocus: refetchUnlessReadLimited,
+    refetchOnReconnect: refetchUnlessReadLimited,
   });
 }

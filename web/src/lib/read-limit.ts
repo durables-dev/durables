@@ -31,3 +31,13 @@ export function readLimitFrom(error: unknown): ReadLimit | undefined {
     seconds: retryAfter.success ? retryAfter.data : defaultReadLimitSeconds,
   };
 }
+
+/**
+ * Whether a query refetches on focus or reconnect. It doesn't while its last answer is a
+ * read-limit refusal: the visitor's Try again asks again instead.
+ */
+export function refetchUnlessReadLimited(query: {
+  state: { error: unknown };
+}): boolean {
+  return readLimitFrom(query.state.error) === undefined;
+}
