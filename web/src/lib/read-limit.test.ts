@@ -1,6 +1,6 @@
 import { DetailedError } from "hono/client";
 import { describe, expect, test } from "vitest";
-import { readLimitFrom } from "./read-limit";
+import { readLimitFrom, refetchUnlessReadLimited } from "./read-limit";
 
 const readLimited = "https://durables.dev/problems/read-limited";
 
@@ -75,5 +75,28 @@ describe("readLimitFrom", () => {
       readLimitFrom({ type: readLimited, retryAfter: 42 }),
     ).toBeUndefined();
     expect(readLimitFrom(new TypeError("Failed to fetch"))).toBeUndefined();
+  });
+});
+
+describe("refetchUnlessReadLimited", () => {
+  test("does not refetch while the last answer is a read-limit refusal", () => {
+    const error = readLimitError({ retryAfter: 42 });
+
+    expect(refetchUnlessReadLimited({ state: { error } })).toBe(false);
+  });
+
+  test("refetches when the last answer was not an error", () => {
+    expect(refetchUnlessReadLimited({ state: { error: null } })).toBe(true);
+  });
+
+  test("refetches after a 429 of another type", () => {
+    const error = apiError(429, {
+      type: "https://durables.dev/problems/publish-limited",
+      title: "Too many publishes",
+      status: 429,
+      retryAfter: 42,
+    });
+
+    expect(refetchUnlessReadLimited({ state: { error } })).toBe(true);
   });
 });
