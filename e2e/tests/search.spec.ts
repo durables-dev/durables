@@ -1,6 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 import {
   expect,
+  publisherName,
+  readLimitRetrySeconds,
+  readLimitedType,
   sample,
   test,
   type PublishDetails,
@@ -1048,5 +1051,162 @@ test.describe("category and chip results", () => {
       await scrollUntil(page, card(page, listings.python.title));
       await expect(pill).toHaveCount(0);
     });
+  });
+});
+
+/** The limit message's wording on search results (web: features/search/search-results.tsx). */
+const searchLimitHeading = "Too many searches in a short time";
+const searchLimitLine = "You can search again in a minute.";
+
+/** The browse read. Search and the listing read share its limit (api: wrangler.toml BROWSE_LIMIT). */
+const browsePath = "/api/activities";
+
+/**
+ * The countdown button's label in its first ten seconds. The count starts from the API's retry
+ * time of 60 seconds, so the label shows the wait without a test waiting it out.
+ */
+const countingDownFromAMinute = /^Try again in (60|5\d) seconds$/;
+
+function searchLimitMessage(page: Page) {
+  return main(page).getByRole("heading", {
+    level: 2,
+    name: searchLimitHeading,
+    exact: true,
+  });
+}
+
+function tryAgain(page: Page) {
+  return main(page).getByRole("button", { name: /^Try again/ });
+}
+
+/**
+ * Opens the results for a word as a reader who has just used up their browse reads, and waits
+ * for the limit message. The limit's window is the wall-clock minute. When it ends between the
+ * reader's last read and the page's own, the page loads its results, so a new reader uses up
+ * the new minute's reads and the results are opened again.
+ */
+async function openSearchAtTheLimit(
+  page: Page,
+  reachReadLimit: (path: string) => Promise<unknown>,
+  word: string,
+) {
+  await expect(async () => {
+    await reachReadLimit(browsePath);
+    await page.goto(`/search?q=${word}`);
+    await expect(searchLimitMessage(page)).toBeVisible({ timeout: 10_000 });
+  }).toPass();
+}
+
+test.describe("at the browse read limit", () => {
+  test("a reader over the browse limit sees the limit message in place of the results, and the search box and filters stay", async ({
+    page,
+    expectAccessible,
+    publishListing,
+    reachReadLimit,
+    uniqueWord,
+  }) => {
+    const word = uniqueWord();
+    const { python: listing } = threeListings(word);
+    await publishListing(listing);
+
+    await openSearchAtTheLimit(page, reachReadLimit, word);
+
+    await expect(
+      main(page).getByText(searchLimitLine, { exact: true }),
+    ).toBeVisible();
+    await expect(tryAgain(page)).toBeDisabled();
+    await expect(tryAgain(page)).toHaveText(countingDownFromAMinute);
+    // The results area holds the message alone: no card, no count, no failure state.
+    await expect(cards(page)).toHaveCount(0);
+    await expect(countLine(page)).toHaveCount(0);
+    await expect(main(page).getByText("Something went wrong")).toHaveCount(0);
+    // The page around it is as it was.
+    await expect(
+      main(page).getByRole("heading", { level: 1, name: "Search" }),
+    ).toBeVisible();
+    await expect(searchBox(page)).toHaveValue(word);
+    await expect(searchBox(page)).toBeEditable();
+    await expect(sidebar(page)).toBeVisible();
+    await expect(chip(sidebar(page), "Temporal SDK", "Any")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(chip(sidebar(page), "Temporal SDK", "Python")).toBeEnabled();
+    await expectAccessible();
+  });
+
+  test("Try again, once the countdown ends and the minute has passed, loads the results in place of the message", async ({
+    page,
+    expectAccessible,
+    publishListing,
+    reachReadLimit,
+    uniqueWord,
+  }) => {
+    // The limit's minute is real, and nothing skips it: the countdown is waited out once, here.
+    test.setTimeout(180_000);
+    const word = uniqueWord();
+    const { python: listing } = threeListings(word);
+    await publishListing(listing);
+
+    await openSearchAtTheLimit(page, reachReadLimit, word);
+    await expect(tryAgain(page)).toBeDisabled();
+
+    // The count ends a minute after the refusal, which is past the end of the limit's minute.
+    await expect(tryAgain(page)).toBeEnabled({ timeout: 70_000 });
+    await expect(tryAgain(page)).toHaveText("Try again");
+    await tryAgain(page).click();
+
+    await expect(card(page, listing.title)).toBeVisible();
+    await expect(countLine(page)).toHaveText(
+      "1 activity · sorted by relevance",
+    );
+    await expect(searchLimitMessage(page)).toHaveCount(0);
+    await expect(
+      main(page).getByText(searchLimitLine, { exact: true }),
+    ).toHaveCount(0);
+    await expect(tryAgain(page)).toHaveCount(0);
+    await expectAccessible();
+  });
+
+  test("the browse read refuses a client over its limit with a 429 and a retry time of 60 seconds", async ({
+    reachReadLimit,
+  }) => {
+    const refused = await reachReadLimit(browsePath);
+
+    expect(refused.status()).toBe(429);
+    expect(refused.headers()["retry-after"]).toBe(
+      String(readLimitRetrySeconds),
+    );
+    expect(refused.headers()["content-type"]).toContain(
+      "application/problem+json",
+    );
+    expect(await refused.json()).toMatchObject({
+      type: readLimitedType,
+      status: 429,
+      retryAfter: readLimitRetrySeconds,
+    });
+  });
+
+  test("a reader at the browse limit leaves the next reader their searches", async ({
+    page,
+    publishListing,
+    reachReadLimit,
+    signIn,
+    uniqueWord,
+  }) => {
+    const word = uniqueWord();
+    const { python: listing } = threeListings(word);
+    await publishListing(listing);
+    const refused = await reachReadLimit(browsePath);
+    expect(refused.status()).toBe(429);
+
+    // The next reader signs in on the same site moments later, as the next limit test's does.
+    await signIn({ name: publisherName });
+
+    const answered = await page.request.get(browsePath);
+    expect(answered.status()).toBe(200);
+    await page.goto(`/search?q=${word}`);
+    await expect(card(page, listing.title)).toBeVisible();
+    await expect(searchLimitMessage(page)).toHaveCount(0);
   });
 });

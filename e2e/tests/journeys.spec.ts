@@ -2994,3 +2994,163 @@ test.describe("browsing by category", () => {
     },
   );
 });
+
+test.describe("reading at a normal pace", () => {
+  test(
+    "an activity consumer browses, searches and opens several activities at a normal pace and never sees a limit message",
+    { tag: "@journey" },
+    async ({ page, expectAccessible, publishListings, signIn, uniqueWord }) => {
+      const word = uniqueWord();
+      // Four activities by one publisher, each titled with the test's word so a search for it
+      // finds these and nothing else.
+      const activities = [
+        {
+          code: sample("python"),
+          title: `Post slack message ${word}`,
+          name: "slack-message",
+          description:
+            "Posts a message to a Slack channel and returns its reference.",
+        },
+        {
+          code: sample("typescript"),
+          title: `Upload report ${word}`,
+          name: "report-upload",
+          description: "Uploads a CSV report to S3 and returns where it is.",
+        },
+        {
+          code: sample("dotnet"),
+          title: `Refund payment ${word}`,
+          name: "payment-refund",
+          description: "Refunds a Stripe payment and returns the refund.",
+        },
+        {
+          code: sample("go"),
+          title: `Archive report ${word}`,
+          name: "report-archive",
+          description: "Archives a CSV report in S3 and returns where it is.",
+        },
+      ];
+      const published = await publishListings(activities);
+      // The consumer is a reader of their own, so no other test's reads count towards their
+      // limits and every read counted here is one this journey made.
+      await signIn({ name: publisherName });
+      // Every read the API refused for a limit, whether or not the page showed it.
+      const refused: string[] = [];
+      page.on("response", (response) => {
+        if (response.status() === 429) refused.push(response.url());
+      });
+
+      const main = page.getByRole("main");
+      const searchBox = page.getByRole("searchbox", {
+        name: "Search activities",
+      });
+      const sidebar = page.getByRole("complementary", { name: "Filters" });
+      const cards = main.getByRole("article");
+      const countLine = main.getByText(/ · sorted by /);
+      const sdkChip = (name: string) =>
+        sidebar
+          .getByRole("group", { name: "Temporal SDK", exact: true })
+          .getByRole("button", { name, exact: true });
+
+      /** Neither page's limit message shows, nor its countdown button. */
+      async function expectNoLimitMessage() {
+        await expect(
+          page.getByRole("heading", { name: /^Too many / }),
+        ).toHaveCount(0);
+        await expect(
+          page.getByRole("button", { name: /^Try again/ }),
+        ).toHaveCount(0);
+      }
+
+      await test.step("browse every activity from the home page", async () => {
+        await page.goto("/");
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: "Temporal activities, ready to use.",
+          }),
+        ).toBeVisible();
+        await expectAccessible();
+
+        await page.getByRole("link", { name: "Explore All" }).click();
+
+        await expect(page).toHaveURL("/search");
+        await expect(countLine).toHaveText(
+          /^[\d,]+ activit(y|ies) · sorted by newest$/,
+        );
+        await expect(cards.first()).toBeVisible();
+        await expectNoLimitMessage();
+      });
+
+      await test.step("narrow the results to one SDK, then to every SDK again", async () => {
+        await sdkChip("Python").click();
+
+        await expect(page).toHaveURL("/search?sdk=Python");
+        await expect(sdkChip("Python")).toHaveAttribute("aria-pressed", "true");
+        await expect(cards.first()).toBeVisible();
+        await expectNoLimitMessage();
+
+        await sdkChip("Any").click();
+
+        await expect(page).toHaveURL("/search");
+        await expect(cards.first()).toBeVisible();
+        await expectNoLimitMessage();
+      });
+
+      await test.step("search for the word and see the four activities", async () => {
+        await searchBox.fill(word);
+        await searchBox.press("Enter");
+
+        await expect(page).toHaveURL(`/search?q=${word}`);
+        await expect(countLine).toHaveText(
+          "4 activities · sorted by relevance",
+        );
+        await expect(cards).toHaveCount(4);
+        await expectNoLimitMessage();
+        await expectAccessible();
+      });
+
+      for (const [index, activity] of activities.entries()) {
+        await test.step(`open "${activity.title}" from its card, then go back to the results`, async () => {
+          await main
+            .getByRole("article", { name: activity.title, exact: true })
+            .getByRole("link", { name: "View" })
+            .click();
+
+          await expect(page).toHaveURL(`/${published[index]?.address ?? ""}`);
+          await expect(
+            main.getByRole("heading", { level: 1, name: activity.title }),
+          ).toBeVisible();
+          await expect(
+            main.getByText(activity.description, { exact: true }),
+          ).toBeVisible();
+          await expectNoLimitMessage();
+          await expectAccessible();
+
+          await page.goBack();
+
+          await expect(page).toHaveURL(`/search?q=${word}`);
+          await expect(cards).toHaveCount(4);
+          await expectNoLimitMessage();
+        });
+      }
+
+      await test.step("open the first activity a second time", async () => {
+        const [first] = activities;
+        if (first === undefined) throw new Error("No activity to open.");
+        await main
+          .getByRole("article", { name: first.title, exact: true })
+          .getByRole("link", { name: first.title, exact: true })
+          .click();
+
+        await expect(
+          main.getByRole("heading", { level: 1, name: first.title }),
+        ).toBeVisible();
+        await expectNoLimitMessage();
+      });
+
+      // No read was refused along the way, on screen or behind it.
+      expect(refused).toEqual([]);
+    },
+  );
+});
