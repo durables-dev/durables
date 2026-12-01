@@ -274,6 +274,30 @@ test("a refused background refresh keeps the content and shows no message", asyn
     .not.toBeInTheDocument();
 });
 
+test("returning to the tab after a refused listing read asks for nothing until Try again", async () => {
+  serveChargeCard();
+  refuseListing();
+  const screen = await openChargeCard();
+  await expectMessage(screen);
+  const reads = recordReads();
+
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+
+  // The version already has data, so it may refresh on focus. Only the listing is checked.
+  expect(reads).not.toContain(listingUrl);
+  await expect
+    .element(
+      screen.getByRole("button", {
+        name: "Try again in 60 seconds",
+        exact: true,
+      }),
+    )
+    .toBeDisabled();
+  await expect.element(limitHeading(screen)).toBeVisible();
+});
+
 test("a server error still shows the existing failed-load state", async () => {
   serveChargeCard();
   worker.use(http.get(listingPath, () => problem(500)));

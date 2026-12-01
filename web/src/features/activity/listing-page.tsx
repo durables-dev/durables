@@ -2,7 +2,7 @@ import { LimitMessage } from "@/components/limit-message";
 import { PageMessage } from "@/components/page-message";
 import { PageTitle } from "@/components/page-title";
 import { problemFrom } from "@/lib/problem";
-import { readLimitFrom } from "@/lib/read-limit";
+import { readLimitFrom, refetchUnlessReadLimited } from "@/lib/read-limit";
 import { sdkCatalogQuery } from "@/lib/sdk-catalog";
 import { useSessionUser } from "@/lib/use-session-user";
 import { useQuery } from "@tanstack/react-query";
@@ -42,8 +42,18 @@ const limitLine = "You can open more in a minute.";
 // alongside them, so the SDK's details show with the rest of the page. A catalog that cannot
 // be read does not stop the page: the sections show the SDK's name without its details.
 export function ListingPage({ address }: ListingPageProps) {
-  const version = useQuery(versionQuery(address));
-  const listing = useQuery(listingQuery(address));
+  // A refused read is asked again only by Try again, not by returning to the tab or
+  // reconnecting, so the visitor's wait is not restarted behind their back.
+  const version = useQuery({
+    ...versionQuery(address),
+    refetchOnWindowFocus: refetchUnlessReadLimited,
+    refetchOnReconnect: refetchUnlessReadLimited,
+  });
+  const listing = useQuery({
+    ...listingQuery(address),
+    refetchOnWindowFocus: refetchUnlessReadLimited,
+    refetchOnReconnect: refetchUnlessReadLimited,
+  });
   const catalog = useQuery(sdkCatalogQuery);
   const user = useSessionUser();
 
