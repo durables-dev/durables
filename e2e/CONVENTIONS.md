@@ -35,6 +35,13 @@ The rules for working in `e2e/`: the Playwright flow tests that drive the real s
 - **Assertions** are the auto-retrying `expect(locator)` matchers, awaited. No `waitForTimeout`.
 - **Accessibility:** every page a test lands on gets `await expectAccessible()`, which asserts no WCAG 2.1 A/AA violations and attaches axe's results to the report.
 - **Rate limits:** publishing is limited to 10 per session per minute locally (ADR 0006). CI runs one worker; locally the default. A test that needs more than ten publishes signs in again.
+- **Read limits:** a signed-in reader is their own client to the read limits
+  (`api: http/read-limit.ts`). A test that needs to reach one signs in as a new
+  reader and sends real reads through the API until one is refused, with the
+  `reachReadLimit` fixture. Nothing is reset afterwards, because no other test
+  reads as that reader. The limit's window is the wall-clock minute, so a test
+  that reaches a limit and then opens a page retries that pair if the minute
+  ends in between.
 
 ## Configuration
 
