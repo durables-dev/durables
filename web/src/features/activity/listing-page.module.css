@@ -26,3 +26,8 @@
 .failure {
   margin: 0;
 }
+
+/* The limit message sits where the failed-load state does. */
+.limited {
+  padding: 48px 24px;
+}

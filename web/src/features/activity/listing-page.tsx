@@ -1,6 +1,8 @@
+import { LimitMessage } from "@/components/limit-message";
 import { PageMessage } from "@/components/page-message";
 import { PageTitle } from "@/components/page-title";
 import { problemFrom } from "@/lib/problem";
+import { readLimitFrom, refetchUnlessReadLimited } from "@/lib/read-limit";
 import { sdkCatalogQuery } from "@/lib/sdk-catalog";
 import { useSessionUser } from "@/lib/use-session-user";
 import { useQuery } from "@tanstack/react-query";
@@ -32,13 +34,26 @@ function isNotFound(error: Error | null): boolean {
   return problemFrom(error)?.status === 404;
 }
 
+const limitHeading = "Too many activities opened in a short time";
+const limitLine = "You can open more in a minute.";
+
 // The Activity page: the version and the listing, read as two queries, shown in the page
 // shell. Each section story fills in its own slot of the layout below. The SDK catalog is read
 // alongside them, so the SDK's details show with the rest of the page. A catalog that cannot
 // be read does not stop the page: the sections show the SDK's name without its details.
 export function ListingPage({ address }: ListingPageProps) {
-  const version = useQuery(versionQuery(address));
-  const listing = useQuery(listingQuery(address));
+  // A refused read is asked again only by Try again, not by returning to the tab or
+  // reconnecting, so the visitor's wait is not restarted behind their back.
+  const version = useQuery({
+    ...versionQuery(address),
+    refetchOnWindowFocus: refetchUnlessReadLimited,
+    refetchOnReconnect: refetchUnlessReadLimited,
+  });
+  const listing = useQuery({
+    ...listingQuery(address),
+    refetchOnWindowFocus: refetchUnlessReadLimited,
+    refetchOnReconnect: refetchUnlessReadLimited,
+  });
   const catalog = useQuery(sdkCatalogQuery);
   const user = useSessionUser();
 
@@ -46,7 +61,49 @@ export function ListingPage({ address }: ListingPageProps) {
     return <PageMessage heading="Page not found" />;
   }
 
-  if (version.isError || listing.isError) {
+  // A read the person is waiting on has no data yet. A refresh of a read that already has
+  // data, such as the refetch on returning to the tab, is in the background: when the limit
+  // refuses it, the content on screen stays and no message shows.
+  const waiting = [version, listing].filter(
+    (query) => query.isError && query.data === undefined,
+  );
+  const limited = waiting.flatMap((query) => readLimitFrom(query.error) ?? []);
+  const failed = [version, listing].filter(
+    (query) =>
+      query.isError &&
+      (query.data === undefined || readLimitFrom(query.error) === undefined),
+  );
+
+  if (limited.length > 0) {
+    // Try again reloads only what was refused. While it runs the page shows its loading
+    // state, so a refusal that comes back shows the message again with a fresh countdown.
+    if (waiting.some((query) => query.isFetching)) {
+      return (
+        <p className={styles["loading"]} role="status">
+          Loading the listing…
+        </p>
+      );
+    }
+    const seconds = Math.max(...limited.map((limit) => limit.seconds));
+    return (
+      <div className={styles["limited"]}>
+        <PageTitle page={limitHeading} />
+        <LimitMessage
+          // Each new refusal is a new message: a fresh countdown, announced again.
+          key={`${String(version.errorUpdatedAt)}-${String(listing.errorUpdatedAt)}`}
+          heading={limitHeading}
+          line={limitLine}
+          retryAfterSeconds={seconds}
+          headingLevel={1}
+          onRetry={() => {
+            for (const query of waiting) void query.refetch();
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (failed.length > 0) {
     const retrying = version.isFetching || listing.isFetching;
     return (
       <PageMessage heading="Something went wrong">
