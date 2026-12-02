@@ -1,0 +1,115 @@
+/* Every column on the page is minmax(0, 1fr): it can shrink below its content, so a long
+   command scrolls inside its code block and the page never scrolls sideways. */
+.page,
+.intro,
+.section,
+.setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A 760px column, centred, with 20px either side on a narrow screen. */
+.page {
+  gap: 40px;
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 48px 20px 72px;
+  overflow-wrap: break-word;
+}
+
+.intro {
+  gap: 14px;
+}
+
+.heading {
+  font-size: var(--text-h1);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.023em;
+}
+
+.lead,
+.text,
+.note,
+.muted {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.note,
+.muted {
+  font-size: var(--text-small);
+}
+
+.muted {
+  color: var(--fg-muted);
+}
+
+.section {
+  gap: 10px;
+}
+
+.spacious,
+.setup {
+  gap: 16px;
+}
+
+.boxed {
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+.sectionHeading {
+  font-size: var(--text-h2);
+  font-weight: 600;
+  letter-spacing: -0.017em;
+}
+
+/* In the text colour, not the link colour, and underlined so it still reads as a link. */
+.docs {
+  color: var(--fg);
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tool {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+.toolName {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.toolText {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: 1.55;
+}
+
+.limits {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.55;
+}
+
+/* Under 640px the two tool cards stack. The tabs wrap on their own (tabs.module.css). */
+@media (max-width: 640px) {
+  .tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
