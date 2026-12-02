@@ -3,6 +3,7 @@ import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validatio
 import type { Storage } from "../storage/storage";
 import { getActivity } from "./get-activity";
 import { publisherTextWarning } from "./publisher-text";
+import { search } from "./search";
 
 // The MCP server for coding agents (ADR 0016). It offers tools only: it declares no prompts and
 // no resources. It is stateless, so one server is built for each request and nothing is kept
@@ -26,7 +27,7 @@ export type ToolRegistration = (
 ) => void;
 
 /** The server's tools. Each tool adds its one registration here. */
-export const tools: readonly ToolRegistration[] = [getActivity];
+export const tools: readonly ToolRegistration[] = [search, getActivity];
 
 /** The name and version the server gives a client when it connects. */
 export const serverInfo = { name: "durables", version: "1.0.0" };
