@@ -35,7 +35,7 @@ describe.each([
     expect(answer).toMatchObject({ jsonrpc: "2.0", id: 1 });
     // Each tool's story adds its own registration.
     const { tools } = ListToolsResultSchema.parse(answer.result);
-    expect(tools.map((tool) => tool.name)).toEqual(["search"]);
+    expect(tools.map((tool) => tool.name)).toEqual(["search", "get_activity"]);
   });
 
   test("sends /api/health to the API app, which still answers { ok: true }", async () => {

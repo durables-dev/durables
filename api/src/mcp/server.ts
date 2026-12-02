@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker-provider.js";
 import type { Storage } from "../storage/storage";
+import { getActivity } from "./get-activity";
 import { publisherTextWarning } from "./publisher-text";
 import { search } from "./search";
 
@@ -26,7 +27,7 @@ export type ToolRegistration = (
 ) => void;
 
 /** The server's tools. Each tool adds its one registration here. */
-export const tools: readonly ToolRegistration[] = [search];
+export const tools: readonly ToolRegistration[] = [search, getActivity];
 
 /** The name and version the server gives a client when it connects. */
 export const serverInfo = { name: "durables", version: "1.0.0" };
