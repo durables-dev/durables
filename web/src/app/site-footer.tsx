@@ -1,9 +1,10 @@
-import { Link } from "react-router";
+import { Link, NavLink } from "react-router";
 import { currentYear } from "./current-year";
 import styles from "./site-footer.module.css";
 
-// Terms, Privacy and Security, in that order, then the durables-dev organization on GitHub.
-// About and Contact are out of scope, and the footer carries no disclaimer (DUR-2, rule 4).
+// Terms, Privacy and Security, in that order, then For Agents, then the durables-dev
+// organization on GitHub. About and Contact are out of scope, and the footer carries no
+// disclaimer (DUR-2, rule 4).
 const links = [
   { to: "/terms", label: "Terms" },
   { to: "/privacy", label: "Privacy" },
@@ -14,7 +15,8 @@ const githubOrganization = "https://github.com/durables-dev";
 const kisasa = "https://kisasa.io/temporal";
 
 // The copyright at the left, the credit in the centre, the links at the right. On a narrow
-// screen the three stack, centred.
+// screen the three stack, centred. For Agents is the one link that marks the current page:
+// on /agents it carries aria-current, which the stylesheet shows in the main text colour.
 export function SiteFooter() {
   return (
     <footer className={styles["footer"]}>
@@ -37,6 +39,11 @@ export function SiteFooter() {
             {link.label}
           </Link>
         ))}
+        {/* NavLink's className takes a string or a function, and a CSS module's class is
+            typed as possibly missing, so it is given as a function. */}
+        <NavLink to="/agents" end className={() => styles["link"]}>
+          For Agents
+        </NavLink>
         <a
           href={githubOrganization}
           aria-label="Durables on GitHub"

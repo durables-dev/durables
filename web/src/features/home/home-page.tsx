@@ -10,7 +10,8 @@ import { BasicsLinks } from "./basics-links";
 import { CategoryTiles } from "./category-tiles";
 import styles from "./home-page.module.css";
 
-// The home page (screens 1 and 2): the headline, the two short explanations, the search box with its Filters panel, the
+// The home page (screens 1 and 2): the headline, the two short explanations and the link to
+// the agents page, the search box with its Filters panel, the
 // Search button, the category tiles, and Explore All. Search opens the results with the words
 // typed and the chips picked. A tile opens its category. Explore All opens every activity.
 export function HomePage() {

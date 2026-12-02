@@ -6,7 +6,10 @@
   gap: 4px 20px;
 }
 
+/* A dialog button or the link to the agents page. Both are drawn the same. */
 .link {
+  display: inline-flex;
+  align-items: center;
   height: 32px;
   padding: 0 2px;
   border: 0;
