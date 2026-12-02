@@ -46,6 +46,7 @@ The rules for working in `web/`: the React site, built with Vite to static asset
 ## State
 
 - **Server state is TanStack Query.** Everything that comes from the API, including the signed-in user, is a query or a mutation. A route's `loader` prefetches into the Query cache with `ensureQueryData`; the component reads with `useQuery` or `useSuspenseQuery`.
+- A query whose read can be refused by a read limit sets `refetchOnWindowFocus` and `refetchOnReconnect` to `refetchUnlessReadLimited` (`src/lib/read-limit.ts`). A refused read is then asked again only when the visitor presses Try again.
 - **After a mutation, the response is written into the cache** with `setQueryData` for the resource it changed, so the publisher sees the change at once (ADR 0006). Other queries it affects are invalidated. A mutation never refetches the resource it just received.
 - **The activity page is two queries:** the version (immutable, long-cached) and the listing (mutable). They are never merged into one request (ADR 0006).
 - **The signed-in user is a query** of the session endpoint, which answers 200 with no user for an anonymous visitor. Being anonymous is not an error state.
