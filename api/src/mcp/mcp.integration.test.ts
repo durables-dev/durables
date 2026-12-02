@@ -9,7 +9,7 @@ import {
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker-provider.js";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { connectingAddressHeader } from "../http/read-limit";
+import { connectingAddressHeader, fallbackClientKey } from "../http/read-limit";
 import { freshAddress } from "../http/read-limit-testing";
 import { createMcpApp } from "./app";
 import { limitToolRead } from "./read-limit";
@@ -318,22 +318,42 @@ describe("a GET to /mcp", () => {
 });
 
 describe("the read limit in a tool", () => {
-  // No tool exists yet, so a tool that only calls the helper stands in for one. It counts
-  // against the real VERSION_LIMIT binding wrangler.toml declares: 30 reads a minute.
-  const limited: ToolRegistration = (server, context) => {
-    server.registerTool(
-      "limited",
-      { description: "Counts one read against the version limit." },
-      async () =>
-        (await limitToolRead(context.versionLimit, context.address)) ?? {
-          content: [{ type: "text", text: "allowed" }],
-        },
-    );
+  // No tool exists yet, so a tool that only calls the helper stands in for one.
+  const limitedBy =
+    (limitOf: (versionLimit: RateLimit) => RateLimit): ToolRegistration =>
+    (server, context) => {
+      server.registerTool(
+        "limited",
+        { description: "Counts one read against the version limit." },
+        async () =>
+          (await limitToolRead(
+            limitOf(context.versionLimit),
+            context.address,
+          )) ?? { content: [{ type: "text", text: "allowed" }] },
+      );
+    };
+
+  /** The tool against the real VERSION_LIMIT binding wrangler.toml declares: 30 reads a minute. */
+  const limited = limitedBy((versionLimit) => versionLimit);
+
+  /** A limit that refuses every call, and records each key it is asked about. */
+  const refusingLimit = () => {
+    const keys: string[] = [];
+    const limit: RateLimit = {
+      limit: ({ key }) => {
+        keys.push(key);
+        return Promise.resolve({ success: false });
+      },
+    };
+    return { limit, keys };
   };
 
-  const callLimited = (headers: Record<string, string>) =>
+  const callLimited = (
+    registration: ToolRegistration,
+    headers: Record<string, string>,
+  ) =>
     Promise.resolve(
-      createMcpApp([limited]).request(
+      createMcpApp([registration]).request(
         "/mcp",
         {
           method: "POST",
@@ -347,19 +367,15 @@ describe("the read limit in a tool", () => {
   const resultOf = async (response: Response) =>
     CallToolResultSchema.parse((await answerOf(response)).result);
 
-  const callMany = async (count: number, headers: Record<string, string>) => {
-    for (let i = 0; i < count; i++) {
-      const response = await callLimited(headers);
-      expect(response.status).toBe(200);
-      expect((await resultOf(response)).isError).toBeUndefined();
-    }
-  };
-
+  // What happens after a refusal, so a stand-in limit refuses (api/CONVENTIONS.md, Test levels).
   test("a refused client gets a tool error with the site's message, not an HTTP 429", async () => {
+    const { limit, keys } = refusingLimit();
     const address = freshAddress();
-    await callMany(30, { [connectingAddressHeader]: address });
 
-    const refused = await callLimited({ [connectingAddressHeader]: address });
+    const refused = await callLimited(
+      limitedBy(() => limit),
+      { [connectingAddressHeader]: address },
+    );
 
     expect(refused.status).toBe(200);
     expect(refused.headers.get("Retry-After")).toBeNull();
@@ -371,31 +387,60 @@ describe("the read limit in a tool", () => {
       content: [{ type: "text", text: siteMessage }],
       isError: true,
     });
-
-    // Another address has its own budget.
-    const other = await callLimited({
-      [connectingAddressHeader]: freshAddress(),
-    });
-    expect((await resultOf(other)).isError).toBeUndefined();
+    expect(keys).toEqual([address]);
   });
 
-  test("a signed-in client is limited by its address, not its session", async () => {
+  test("a request with no connecting address is limited under the shared fallback key", async () => {
+    const { limit, keys } = refusingLimit();
+
+    const refused = await callLimited(
+      limitedBy(() => limit),
+      {},
+    );
+
+    expect(refused.status).toBe(200);
+    expect((await resultOf(refused)).isError).toBe(true);
+    expect(keys).toEqual([fallbackClientKey]);
+  });
+
+  test("a request with a session cookie is still keyed by its connecting address", async () => {
+    const { limit, keys } = refusingLimit();
     const cookie = await signIn();
     const address = freshAddress();
-    await callMany(30, { [connectingAddressHeader]: address, Cookie: cookie });
 
-    // The same session from another address still has a budget. The same address with no
-    // session has none left.
-    const sameSession = await callLimited({
-      [connectingAddressHeader]: freshAddress(),
-      Cookie: cookie,
-    });
-    const sameAddress = await callLimited({
+    await callLimited(
+      limitedBy(() => limit),
+      { [connectingAddressHeader]: address, Cookie: cookie },
+    );
+
+    expect(keys).toEqual([address]);
+  });
+
+  // The limit itself, so the real binding counts (api/CONVENTIONS.md, Test levels).
+  test("the real version limit allows 30 calls a minute from one address and refuses the 31st", async () => {
+    const address = freshAddress();
+    for (let i = 0; i < 30; i++) {
+      const allowed = await callLimited(limited, {
+        [connectingAddressHeader]: address,
+      });
+      expect(allowed.status).toBe(200);
+      expect((await resultOf(allowed)).isError).toBeUndefined();
+    }
+
+    const refused = await callLimited(limited, {
       [connectingAddressHeader]: address,
     });
+    // Another address has its own budget.
+    const other = await callLimited(limited, {
+      [connectingAddressHeader]: freshAddress(),
+    });
 
-    expect((await resultOf(sameSession)).isError).toBeUndefined();
-    expect((await resultOf(sameAddress)).isError).toBe(true);
+    expect(refused.status).toBe(200);
+    expect(await resultOf(refused)).toEqual({
+      content: [{ type: "text", text: siteMessage }],
+      isError: true,
+    });
+    expect((await resultOf(other)).isError).toBeUndefined();
   });
 
   test("the tool list names a registered tool", async () => {
