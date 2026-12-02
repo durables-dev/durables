@@ -3,6 +3,7 @@ import {
   test as base,
   expect,
   type APIRequestContext,
+  type APIResponse,
   type BrowserContextOptions,
   type Locator,
   type Page,
@@ -196,6 +197,16 @@ interface Fixtures {
    * page's own Copy buttons can write to it.
    */
   readClipboard: () => Promise<string>;
+  /**
+   * Signs the page's browser context in as a new reader, then reads a path through the API as
+   * them until a read limit refuses it, and returns the refusal. The reads are real ones, so no
+   * traffic is waited on and nothing is faked. A signed-in reader is their own client to the
+   * read limits (api: http/read-limit.ts), so the budget used up is this reader's alone. The
+   * worker's publisher and anonymous visitors, whom other tests read as, keep theirs, and
+   * nothing is left to reset. The page then visits as the limited reader until the limit's
+   * minute ends.
+   */
+  reachReadLimit: (path: string) => Promise<APIResponse>;
 }
 
 interface WorkerFixtures {
@@ -219,6 +230,22 @@ const accountPath = "/api/account";
 
 // The API accepts writes only from its own pages, which the browser marks this way.
 const sameOrigin = { "Sec-Fetch-Site": "same-origin" };
+
+/** The Problem Details type of the read-limit answer (api: http/read-limit.ts, readLimitedType). */
+export const readLimitedType = "https://durables.dev/problems/read-limited";
+
+/** The seconds the read-limit answer says to wait (api: http/read-limit.ts, readLimitRetrySeconds). */
+export const readLimitRetrySeconds = 60;
+
+/** The larger of the two read limits per client per minute, locally (api: wrangler.toml BROWSE_LIMIT). */
+const largestReadLimit = 120;
+
+/**
+ * The most reads reachReadLimit sends before giving up. The limit's window is the wall-clock
+ * minute, so the count can start again once partway through; twice the larger limit, and the
+ * read that is refused, always reaches it.
+ */
+const mostReadsToALimit = 2 * largestReadLimit + 1;
 
 /** The six confirmations a publish carries (packages/schemas: publishConfirmationKeys). */
 const allConfirmations = {
@@ -598,6 +625,21 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   readClipboard: async ({ context, page }, use) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await use(() => page.evaluate(() => navigator.clipboard.readText()));
+  },
+
+  // The reader is new on every call, so a test that calls it again reads as someone else.
+  reachReadLimit: async ({ page }, use) => {
+    await use(async (path) => {
+      await signInAs(page.request, { name: publisherName });
+      for (let sent = 0; sent < mostReadsToALimit; sent += 1) {
+        const response = await page.request.get(path);
+        if (response.status() === 429) return response;
+        expect(response.status(), await response.text()).toBe(200);
+      }
+      throw new Error(
+        `No read limit refused ${path} in ${mostReadsToALimit} reads.`,
+      );
+    });
   },
 });
 
