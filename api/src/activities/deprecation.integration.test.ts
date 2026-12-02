@@ -17,6 +17,7 @@ import {
 } from "../storage/storage";
 import { versionDocumentKey } from "../storage/version-document";
 import type { ListingResponse, VersionResponse } from "./responses";
+import { freshAddress } from "../http/read-limit-testing";
 
 // Deprecating a version and undoing it over HTTP, against the real Worker with real local D1
 // and R2 (api/CONVENTIONS.md). Each test seeds its own account and signs in as it through the
@@ -58,7 +59,6 @@ const publish = async (handle: string, name = newName()): Promise<Address> => {
     title: document.title,
     description: document.description,
     sdk: document.facts.sdk,
-    integrations: document.integrations,
   });
   return address;
 };
@@ -71,7 +71,6 @@ const addVersion = async (base: Address, version: string): Promise<Address> => {
     ...later,
     title: document.title,
     sdk: document.facts.sdk,
-    integrations: [...document.integrations],
     description: document.description,
     whatChanged: `Changes in ${version}.`,
     basedOn: base.version,
@@ -149,7 +148,10 @@ const undo = (
   headers: Record<string, string> = {},
 ) => send("DELETE", address, cookie, undefined, headers);
 
-const get = (path: string) => exports.default.fetch(`http://localhost${path}`);
+const get = (path: string) =>
+  exports.default.fetch(`http://localhost${path}`, {
+    headers: { "CF-Connecting-IP": freshAddress() },
+  });
 
 /** Each version's deprecation, as the listing read answers it, newest first. */
 const deprecations = async (address: Address) => {
