@@ -16,7 +16,10 @@ export interface WranglerConfig {
   readonly d1Binding: string;
   readonly r2Binding: string;
   readonly assetsBinding: string;
-  /** The paths the Worker's code answers before the site's assets: the API and the sitemap. */
+  /**
+   * The paths the Worker's code answers before the site's assets: the API, the sitemap and the
+   * MCP server.
+   */
   readonly runWorkerFirst: readonly string[];
   readonly rateLimits: readonly RateLimitBinding[];
   /** The Worker's Cron Triggers, from [triggers] crons: the daily final-deletion job (ADR 0015). */
