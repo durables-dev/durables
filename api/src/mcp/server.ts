@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker-provider.js";
 import type { Storage } from "../storage/storage";
+import { publisherTextWarning } from "./publisher-text";
 
 // The MCP server for coding agents (ADR 0016). It offers tools only: it declares no prompts and
 // no resources. It is stateless, so one server is built for each request and nothing is kept
@@ -41,6 +42,8 @@ export const createServer = (
   const server = new McpServer(serverInfo, {
     // Declared here so the tool list answers before any tool is registered.
     capabilities: { tools: {} },
+    // The warning about publisher-written text, which both tools' descriptions also carry.
+    instructions: publisherTextWarning,
     jsonSchemaValidator: new CfWorkerJsonSchemaValidator(),
   });
   for (const register of registrations) {
