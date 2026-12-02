@@ -11,7 +11,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { connectingAddressHeader, fallbackClientKey } from "../http/read-limit";
 import { freshAddress } from "../http/read-limit-testing";
-import { createMcpApp } from "./app";
+import { createMcpApp, MAX_MCP_BODY_BYTES } from "./app";
 import { limitToolRead } from "./read-limit";
 import { serverInfo, type ToolRegistration } from "./server";
 
@@ -27,6 +27,9 @@ const siteMessage =
 const parseError = -32700;
 const methodNotFound = -32601;
 const internalError = -32603;
+const invalidRequest = -32600;
+/** The code the SDK's transport gives its own HTTP-level refusals. */
+const transportError = -32000;
 
 /** The headers the protocol asks of every POST. */
 const protocolHeaders = {
@@ -292,28 +295,176 @@ describe("a malformed protocol message", () => {
   });
 });
 
-describe("a GET to /mcp", () => {
-  test("is answered by the Worker as the stateless transport answers it, not with a page", async () => {
+describe("a method other than POST on /mcp", () => {
+  const expectMethodNotAllowed = async (response: Response) => {
+    expect(response.status).toBe(405);
+    expect(response.headers.get("Allow")).toBe("POST");
+    expect(response.headers.get("Content-Type")).toBe("application/json");
+    expect(response.headers.get("Mcp-Session-Id")).toBeNull();
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(await answerOf(response)).toEqual({
+      jsonrpc: "2.0",
+      error: { code: transportError, message: "Method not allowed." },
+      id: null,
+    });
+  };
+
+  test("a GET with no Accept gets 405 with Allow: POST, a JSON-RPC error and no cookie, not a page", async () => {
     const response = await exports.default.fetch(mcpUrl);
 
-    expect(response.status).toBe(406);
-    expect(response.headers.get("Content-Type")).toBe("application/json");
-    expect(response.headers.get("Set-Cookie")).toBeNull();
-    const answer = await answerOf(response);
-    expect(answer).toMatchObject({ jsonrpc: "2.0", id: null });
-    expect(answer.error).toBeDefined();
+    await expectMethodNotAllowed(response);
   });
 
-  test("that asks for a stream gets the transport's stream, with no session ID, not a page", async () => {
+  test("a GET that accepts text/event-stream gets the same 405 and no stream", async () => {
     const response = await exports.default.fetch(mcpUrl, {
       headers: { Accept: "text/event-stream" },
     });
 
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Content-Type")).toBe("text/event-stream");
-    expect(response.headers.get("Mcp-Session-Id")).toBeNull();
+    await expectMethodNotAllowed(response);
+  });
+
+  test("a GET that asks for HTML gets the same 405, not the site's page", async () => {
+    const response = await exports.default.fetch(mcpUrl, {
+      headers: { Accept: "text/html" },
+    });
+
+    await expectMethodNotAllowed(response);
+  });
+
+  test("a DELETE gets 405 with Allow: POST", async () => {
+    const response = await exports.default.fetch(mcpUrl, { method: "DELETE" });
+
+    await expectMethodNotAllowed(response);
+  });
+
+  test("a PUT with a body gets 405, and no tool is called", async () => {
+    let calls = 0;
+    const counting: ToolRegistration = (server) => {
+      server.registerTool(
+        "counted",
+        { description: "Counts its calls." },
+        () => {
+          calls += 1;
+          return { content: [{ type: "text", text: "called" }] };
+        },
+      );
+    };
+
+    const response = await createMcpApp([counting]).request(
+      "/mcp",
+      {
+        method: "PUT",
+        headers: protocolHeaders,
+        body: rpc("tools/call", { name: "counted", arguments: {} }),
+      },
+      env,
+    );
+
+    await expectMethodNotAllowed(response);
+    expect(calls).toBe(0);
+  });
+});
+
+describe("the size of a POST body to /mcp", () => {
+  const encoder = new TextEncoder();
+
+  /** A tool that counts its calls, standing in for a real one. */
+  const countingTool = () => {
+    const seen = { calls: 0 };
+    const registration: ToolRegistration = (server) => {
+      server.registerTool(
+        "counted",
+        { description: "Counts its calls." },
+        () => {
+          seen.calls += 1;
+          return { content: [{ type: "text", text: "called" }] };
+        },
+      );
+    };
+    return { registration, seen };
+  };
+
+  /** A call to the counting tool, padded with JSON whitespace to exactly the given bytes. */
+  const paddedCall = (bytes: number) => {
+    const call = rpc("tools/call", { name: "counted", arguments: {} });
+    const body = call + " ".repeat(bytes - encoder.encode(call).byteLength);
+    expect(encoder.encode(body).byteLength).toBe(bytes);
+    return body;
+  };
+
+  const send = (registration: ToolRegistration, body: BodyInit) =>
+    Promise.resolve(
+      createMcpApp([registration]).request(
+        "/mcp",
+        {
+          method: "POST",
+          headers: {
+            ...protocolHeaders,
+            [connectingAddressHeader]: freshAddress(),
+          },
+          body,
+          ...(typeof body === "string" ? {} : { duplex: "half" }),
+        },
+        env,
+      ),
+    );
+
+  const expectTooLarge = async (response: Response) => {
+    expect(response.status).toBe(413);
     expect(response.headers.get("Set-Cookie")).toBeNull();
-    await response.body?.cancel();
+    expect(await answerOf(response)).toEqual({
+      jsonrpc: "2.0",
+      error: { code: invalidRequest, message: "Request body too large." },
+      id: null,
+    });
+  };
+
+  test("a body at the limit is answered", async () => {
+    const { registration, seen } = countingTool();
+
+    const response = await send(registration, paddedCall(MAX_MCP_BODY_BYTES));
+
+    expect(response.status).toBe(200);
+    const answer = await answerOf(response);
+    expect(answer.error).toBeUndefined();
+    expect(CallToolResultSchema.parse(answer.result)).toEqual({
+      content: [{ type: "text", text: "called" }],
+    });
+    expect(seen.calls).toBe(1);
+  });
+
+  test("a body one byte over the limit gets 413 with a JSON-RPC error, not a 500, and the tool is never called", async () => {
+    const { registration, seen } = countingTool();
+
+    const response = await send(
+      registration,
+      paddedCall(MAX_MCP_BODY_BYTES + 1),
+    );
+
+    await expectTooLarge(response);
+    expect(seen.calls).toBe(0);
+  });
+
+  test("a body one byte over the limit sent without a length gets the same 413", async () => {
+    const { registration, seen } = countingTool();
+    const bytes = encoder.encode(paddedCall(MAX_MCP_BODY_BYTES + 1));
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+
+    const response = await send(registration, stream);
+
+    await expectTooLarge(response);
+    expect(seen.calls).toBe(0);
+  });
+
+  test("the Worker refuses a body one byte over the limit with 413", async () => {
+    const response = await post(paddedCall(MAX_MCP_BODY_BYTES + 1));
+
+    await expectTooLarge(response);
   });
 });
 

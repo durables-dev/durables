@@ -1,5 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { requestId, type RequestIdVariables } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import { connectingAddressHeader } from "../http/read-limit";
@@ -26,12 +27,44 @@ export interface McpEnv {
   };
 }
 
+/**
+ * The largest body a POST to /mcp may carry, in bytes: 64 KiB. The one place the limit is set.
+ * A tool's input is a few short strings, and an initialize message is a few KiB.
+ */
+export const MAX_MCP_BODY_BYTES = 64 * 1024;
+
 /** JSON-RPC's code for a failure inside the server. */
 const internalErrorCode = -32603;
 
+/** JSON-RPC's code for a request the server will not take as sent. */
+const invalidRequestCode = -32600;
+
+/** The code the SDK's transport gives its own HTTP-level refusals, such as its 405. */
+const transportErrorCode = -32000;
+
+/** Answers 413 with a JSON-RPC error when a POST body is over the limit, before the transport. */
+const mcpBodyLimit = () =>
+  bodyLimit({
+    maxSize: MAX_MCP_BODY_BYTES,
+    onError: (c) =>
+      c.json(
+        {
+          jsonrpc: "2.0",
+          error: {
+            code: invalidRequestCode,
+            message: "Request body too large.",
+          },
+          id: null,
+        },
+        413,
+      ),
+  });
+
 /**
- * The MCP app, offering the given tools. Each request gets a new server and a new stateless
- * transport, with no session ID. An answer is one JSON body, because no tool streams.
+ * The MCP app, offering the given tools. Each POST gets a new server and a new stateless
+ * transport, with no session ID. An answer is one JSON body, because no tool streams. Every
+ * other method is answered 405 before a transport is built: a stateless server has nothing to
+ * send on the stream a GET would open.
  */
 export const createMcpApp = (
   registrations: readonly ToolRegistration[] = tools,
@@ -50,7 +83,7 @@ export const createMcpApp = (
       c.set("versionLimit", c.env.VERSION_LIMIT);
       await next();
     })
-    .all(mcpPath, async (c) => {
+    .post(mcpPath, mcpBodyLimit(), async (c) => {
       const server = createServer(
         {
           storage: c.var.storage,
@@ -66,6 +99,17 @@ export const createMcpApp = (
       await server.connect(transport);
       return transport.handleRequest(c.req.raw);
     })
+    .all(mcpPath, (c) =>
+      c.json(
+        {
+          jsonrpc: "2.0",
+          error: { code: transportErrorCode, message: "Method not allowed." },
+          id: null,
+        },
+        405,
+        { Allow: "POST" },
+      ),
+    )
     .onError((error, c) => {
       console.error({
         message: "Unexpected error",
