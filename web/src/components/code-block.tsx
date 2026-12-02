@@ -1,4 +1,4 @@
-import { Fragment, Suspense, use, useState } from "react";
+import { Fragment, Suspense, use } from "react";
 import {
   codeLanguage,
   highlighter as sharedHighlighter,
@@ -7,10 +7,10 @@ import {
   type Highlighter,
 } from "@/lib/highlighter";
 import { codeLines } from "@/lib/code-lines";
+import { CopyButton } from "./copy-button";
 import styles from "./code-block.module.css";
 
-export const COPY_FAILED_MESSAGE =
-  "Couldn't copy the code. Select it and copy it yourself.";
+export { COPY_FAILED_MESSAGE } from "./copy-button";
 
 export interface CodeBlockProps {
   /** The code. It is shown exactly as given, never reindented or rewritten. */
@@ -31,39 +31,28 @@ export interface CodeBlockProps {
    * line count. None shows only Copy.
    */
   caption?: string | undefined;
+  /**
+   * Whether each line shows its number. Defaults to true. False is for a single value that
+   * is not code, such as an address: no gutter, and Copy still copies `code` exactly.
+   */
+  lineNumbers?: boolean | undefined;
   /** Defaults to the app's shared highlighter. Tests pass their own. */
   highlighter?: Highlighter;
 }
 
-interface CopyResult {
-  outcome: "copied" | "failed";
-  /** The code the outcome belongs to, so a new `code` starts with an empty status. */
-  code: string;
-}
-
-// Every block of code on the site (web/CONVENTIONS.md, Code display): line numbers, a
-// copy button and a "Copied" status region. The code is plain until its language's
+// Every block of code on the site (web/CONVENTIONS.md, Code display): line numbers, and the
+// shared Copy button with its "Copied" status region. The code is plain until its language's
 // grammar has loaded, then coloured.
 export function CodeBlock({
   code,
   language,
   label,
   caption,
+  lineNumbers = true,
   highlighter = sharedHighlighter,
 }: CodeBlockProps) {
-  const [copy, setCopy] = useState<CopyResult | null>(null);
   const lines = codeLines(code);
   const known = codeLanguage(language);
-  const outcome = copy?.code === code ? copy.outcome : undefined;
-
-  async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopy({ outcome: "copied", code });
-    } catch {
-      setCopy({ outcome: "failed", code });
-    }
-  }
 
   const plain = <CodeLines lines={lines} />;
 
@@ -73,18 +62,7 @@ export function CodeBlock({
         {caption === undefined ? null : (
           <p className={styles["caption"]}>{caption}</p>
         )}
-        <p role="status" className={styles["status"]}>
-          {outcome === "copied" && "Copied"}
-          {outcome === "failed" && COPY_FAILED_MESSAGE}
-        </p>
-        <button
-          type="button"
-          className={styles["copy"]}
-          aria-label={`Copy ${label}`}
-          onClick={() => void copyCode()}
-        >
-          Copy
-        </button>
+        <CopyButton text={code} accessibleName={`Copy ${label}`} />
       </div>
       <div
         className={styles["scroller"]}
@@ -95,14 +73,22 @@ export function CodeBlock({
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- see above.
         tabIndex={0}
       >
-        <div className={styles["gutter"]} aria-hidden="true">
-          {lines.map((_line, index) => (
-            <span key={index} className={styles["number"]}>
-              {index + 1}
-            </span>
-          ))}
-        </div>
-        <pre className={styles["code"]}>
+        {lineNumbers && (
+          <div className={styles["gutter"]} aria-hidden="true">
+            {lines.map((_line, index) => (
+              <span key={index} className={styles["number"]}>
+                {index + 1}
+              </span>
+            ))}
+          </div>
+        )}
+        <pre
+          className={
+            lineNumbers
+              ? styles["code"]
+              : `${styles["code"]} ${styles["ungutted"]}`
+          }
+        >
           <code>
             {known ? (
               <Suspense fallback={plain}>
