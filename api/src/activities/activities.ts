@@ -21,6 +21,7 @@ import {
 } from "../http/cache-control";
 import { ProblemError } from "../http/problem";
 import { publisherLimitKey } from "../http/rate-limits";
+import { limitRead } from "../http/read-limit";
 import { problemOnInvalid } from "../http/validation";
 import { registeredSdks } from "../sdks/registry";
 import { generateSnippets } from "../snippets/snippets";
@@ -93,6 +94,29 @@ const publishRateLimit = () =>
     await next();
   });
 
+/**
+ * The version read limit (ADR 0006), checked before the cache so a cached version still counts.
+ * A refusal is thrown before the cache middleware runs, so it is never stored and never carries
+ * the long-cache header.
+ */
+const versionReadLimit = () =>
+  createMiddleware<AppEnv>(async (c, next) => {
+    await limitRead(c.var.versionLimit, c);
+    await next();
+  });
+
+/**
+ * The browse read limit (ADR 0006), shared by browse, search and the listing read, so one client
+ * has one budget across all three. It runs before the request is validated and before the
+ * database is read. A refusal is thrown before the handler sets any cache header, so it carries
+ * none.
+ */
+const browseReadLimit = () =>
+  createMiddleware<AppEnv>(async (c, next) => {
+    await limitRead(c.var.browseLimit, c);
+    await next();
+  });
+
 const noSuchVersion = (address: string) =>
   new ProblemError({
     status: 404,
@@ -158,43 +182,49 @@ const requireListingOwner = () =>
  * handle or name is never lowercased, so it finds nothing and answers 404.
  */
 export const activities = new Hono<AppEnv>()
-  // Browse and search read the database on every request and are never cached or rate-limited
-  // (ADR 0005, 0006), so a newly published activity or a changed description shows at once.
-  .get("/", zValidator("query", browseQuery, problemOnInvalid), async (c) => {
-    const {
-      q: words = [],
-      sdk: sdks,
-      chip: chips,
-      category,
-      publisher,
-      cursor: after,
-    } = c.req.valid("query");
-    const sort = browseSort(words);
-    // One card more than a batch shows whether another batch follows.
-    const { listings, count } = await c.var.storage.browseListings({
-      words,
-      sdks,
-      chipGroups: chipGroups(chips, category),
-      publisher,
-      after,
-      limit: BROWSE_BATCH_SIZE + 1,
-    });
-    const batch = listings.slice(0, BROWSE_BATCH_SIZE);
-    const last = batch.at(-1);
-    c.header("Cache-Control", noStoreCacheControl);
-    return c.json<BrowseResponse>(
-      {
-        activities: batch.map(activityCard),
-        count,
-        sort,
-        nextCursor:
-          listings.length > BROWSE_BATCH_SIZE && last !== undefined
-            ? encodeBrowseCursor({ ...last, sort })
-            : null,
-      },
-      200,
-    );
-  })
+  // Browse and search read the database on every request and are never cached (ADR 0005, 0006),
+  // so a newly published activity or a changed description shows at once. They count against
+  // the browse read limit, which is checked first.
+  .get(
+    "/",
+    browseReadLimit(),
+    zValidator("query", browseQuery, problemOnInvalid),
+    async (c) => {
+      const {
+        q: words = [],
+        sdk: sdks,
+        chip: chips,
+        category,
+        publisher,
+        cursor: after,
+      } = c.req.valid("query");
+      const sort = browseSort(words);
+      // One card more than a batch shows whether another batch follows.
+      const { listings, count } = await c.var.storage.browseListings({
+        words,
+        sdks,
+        chipGroups: chipGroups(chips, category),
+        publisher,
+        after,
+        limit: BROWSE_BATCH_SIZE + 1,
+      });
+      const batch = listings.slice(0, BROWSE_BATCH_SIZE);
+      const last = batch.at(-1);
+      c.header("Cache-Control", noStoreCacheControl);
+      return c.json<BrowseResponse>(
+        {
+          activities: batch.map(activityCard),
+          count,
+          sort,
+          nextCursor:
+            listings.length > BROWSE_BATCH_SIZE && last !== undefined
+              ? encodeBrowseCursor({ ...last, sort })
+              : null,
+        },
+        200,
+      );
+    },
+  )
   .post(
     "/",
     requirePublisher(),
@@ -336,7 +366,9 @@ export const activities = new Hono<AppEnv>()
   )
   .get(
     "/:handle/:name/versions/:version",
-    // Only a 200 is stored and given the long-cache header, so a 404 is never kept.
+    // The limit comes first: the cache answers without running anything after it.
+    versionReadLimit(),
+    // Only a 200 is stored and given the long-cache header, so a 404 or a 429 is never kept.
     cache({ cacheName: versionCacheName, cacheControl: versionCacheControl }),
     async (c) => {
       const address = c.req.param();
@@ -356,8 +388,9 @@ export const activities = new Hono<AppEnv>()
     },
   )
   // Every version, newest first, with its current description and deprecation. Never stored
-  // through the Cache API and never part of the version read (ADR 0006, ADR 0015).
-  .get("/:handle/:name", async (c) => {
+  // through the Cache API and never part of the version read (ADR 0006, ADR 0015). It shares the
+  // browse read limit with browse and search, checked first.
+  .get("/:handle/:name", browseReadLimit(), async (c) => {
     const { handle, name } = c.req.param();
     const listing = await c.var.storage.findListingVersions({ handle, name });
     if (listing === undefined) {

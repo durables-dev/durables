@@ -9,9 +9,12 @@ const answers = new Set([
   401,
   // The thing asked for does not exist.
   404,
+  // Too many requests. Asking again at once only spends more of the limit, so the page says so
+  // straight away and the visitor tries again when the limit allows.
+  429,
 ]);
 
-/** Whether a failed query is tried again. A 401 or a 404 is an answer and never is. */
+/** Whether a failed query is tried again. A 401, a 404 or a 429 is an answer and never is. */
 export function retryQuery(failureCount: number, error: unknown): boolean {
   const status = problemFrom(error)?.status;
   return (

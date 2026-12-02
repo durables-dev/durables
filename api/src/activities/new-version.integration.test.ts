@@ -23,6 +23,7 @@ import type {
   PublishResponse,
   VersionResponse,
 } from "./responses";
+import { freshAddress } from "../http/read-limit-testing";
 
 // Publishing a later version of an existing listing over HTTP, against the real Worker with real
 // local D1 and R2 (api/CONVENTIONS.md). Each test seeds its own account, signs in as it through
@@ -111,7 +112,10 @@ const post = (
     body: JSON.stringify(body),
   });
 
-const get = (path: string) => exports.default.fetch(`http://localhost${path}`);
+const get = (path: string) =>
+  exports.default.fetch(`http://localhost${path}`, {
+    headers: { "CF-Connecting-IP": freshAddress() },
+  });
 
 const listingPath = ({ handle, name }: Pick<Address, "handle" | "name">) =>
   `/api/activities/${encodeURIComponent(handle)}/${encodeURIComponent(name)}`;

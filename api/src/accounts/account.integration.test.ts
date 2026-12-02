@@ -9,6 +9,7 @@ import {
   type Address,
   type VersionDocument,
 } from "../storage/storage";
+import { freshAddress } from "../http/read-limit-testing";
 
 // Deleting an account over HTTP, and refusing everything a pending account's old session tries
 // (ADR 0015), against the real Worker with real local D1 and R2 (api/CONVENTIONS.md). Each test
@@ -208,8 +209,13 @@ describe("DELETE /api/account", () => {
       }
       for (const address of [...owner.listed, owner.removed]) {
         const base = `http://localhost/api/activities/${address.handle}/${address.name}`;
+        // Version reads are limited per client (ADR 0006), so this read brings its own address.
         expect(
-          (await exports.default.fetch(`${base}/versions/1.0.0`)).status,
+          (
+            await exports.default.fetch(`${base}/versions/1.0.0`, {
+              headers: { "CF-Connecting-IP": freshAddress() },
+            })
+          ).status,
         ).toBe(200);
         expect((await exports.default.fetch(base)).status).toBe(200);
       }

@@ -12,6 +12,7 @@ import {
 } from "../storage/storage";
 import { versionDocumentKey } from "../storage/version-document";
 import type { ListingResponse, VersionResponse } from "./responses";
+import { freshAddress } from "../http/read-limit-testing";
 
 // Saving one version's description over HTTP, against the real Worker with real local D1 and
 // R2 (api/CONVENTIONS.md). Each test seeds its own account and signs in as it through the local
@@ -110,7 +111,10 @@ const patch = (
     body: JSON.stringify(body),
   });
 
-const get = (path: string) => exports.default.fetch(`http://localhost${path}`);
+const get = (path: string) =>
+  exports.default.fetch(`http://localhost${path}`, {
+    headers: { "CF-Connecting-IP": freshAddress() },
+  });
 
 /** The description stored for a version, read straight from storage. */
 const storedDescription = async (address: Address) =>

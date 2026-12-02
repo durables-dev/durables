@@ -27,7 +27,12 @@ export interface ServeBrowseOptions {
   before?: (call: BrowseCall) => Promise<void> | undefined;
   /** Whether to answer the call with a 500 instead. */
   fails?: (call: BrowseCall) => boolean;
+  /** Whether to refuse the call with the read-limit answer instead. */
+  refuses?: (call: BrowseCall) => boolean;
 }
+
+/** The seconds the fake's read-limit answer asks the page to wait, as the API's does. */
+export const readLimitSeconds = 60;
 
 /** A card for a test, numbered so each one has its own address and title. */
 export function testCard(
@@ -82,6 +87,7 @@ export function serveBrowse(
     matching = () => cards,
     before,
     fails = () => false,
+    refuses = () => false,
   }: ServeBrowseOptions = {},
 ): BrowseCall[] {
   const calls: BrowseCall[] = [];
@@ -90,6 +96,24 @@ export function serveBrowse(
       const call = callFrom(request);
       calls.push(call);
       await before?.(call);
+      if (refuses(call)) {
+        return HttpResponse.json(
+          {
+            type: "https://durables.dev/problems/read-limited",
+            title: "Read limit reached",
+            status: 429,
+            detail: `Too many requests in a short time. Try again in ${String(readLimitSeconds)} seconds.`,
+            retryAfter: readLimitSeconds,
+          },
+          {
+            status: 429,
+            headers: {
+              ...problemHeaders,
+              "Retry-After": String(readLimitSeconds),
+            },
+          },
+        );
+      }
       if (fails(call)) {
         return HttpResponse.json(
           { type: "about:blank", title: "Internal Server Error", status: 500 },

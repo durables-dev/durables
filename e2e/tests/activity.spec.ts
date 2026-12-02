@@ -2,9 +2,13 @@ import type { Locator, Page } from "@playwright/test";
 import {
   expect,
   publisherInitials,
+  publisherName,
+  readLimitRetrySeconds,
+  readLimitedType,
   sample,
   test,
   type PublishDetails,
+  type PublishedListing,
 } from "../fixtures";
 
 const python = sample("python");
@@ -913,5 +917,208 @@ test.describe("versions and deprecation", () => {
     });
     await expect(resultCard).toContainText(latestDescription);
     await expect(resultCard).not.toContainText(corrected);
+  });
+});
+
+/** The limit message's wording on the Activity page (web: features/activity/listing-page.tsx). */
+const activityLimitHeading = "Too many activities opened in a short time";
+const activityLimitLine = "You can open more in a minute.";
+
+/** The browse read. The listing read shares its limit (api: wrangler.toml BROWSE_LIMIT). */
+const browsePath = "/api/activities";
+
+/** The listing read the Activity page makes on every open. */
+function listingPath({ handle, name }: PublishedListing) {
+  return `/api/activities/${handle}/${name}`;
+}
+
+/** The version read the Activity page makes, which has its own limit (VERSION_LIMIT). */
+function versionPath(listing: PublishedListing) {
+  return `${listingPath(listing)}/versions/${listing.version}`;
+}
+
+/**
+ * The countdown button's label in its first ten seconds. The count starts from the API's retry
+ * time of 60 seconds, so the label shows the wait without a test waiting it out.
+ */
+const countingDownFromAMinute = /^Try again in (60|5\d) seconds$/;
+
+function activityLimitMessage(page: Page) {
+  return main(page).getByRole("heading", {
+    level: 1,
+    name: activityLimitHeading,
+    exact: true,
+  });
+}
+
+function tryAgain(page: Page) {
+  return main(page).getByRole("button", { name: /^Try again/ });
+}
+
+/**
+ * Records how the API answered each read the page made, by path. A read made again replaces
+ * its earlier answer, so the map holds the latest.
+ */
+function apiAnswers(page: Page): Map<string, number> {
+  const answers = new Map<string, number>();
+  page.on("response", (response) => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/api/")) answers.set(pathname, response.status());
+  });
+  return answers;
+}
+
+/**
+ * Asserts the Activity page shows the limit message in place of the listing, counting down
+ * from the API's minute, under the site header.
+ */
+async function expectActivityLimitMessage(page: Page) {
+  await expect(activityLimitMessage(page)).toBeVisible();
+  await expect(
+    main(page).getByText(activityLimitLine, { exact: true }),
+  ).toBeVisible();
+  await expect(tryAgain(page)).toBeDisabled();
+  await expect(tryAgain(page)).toHaveText(countingDownFromAMinute);
+  await expect(page).toHaveTitle(`${activityLimitHeading} · Durables`);
+  // The message is the page's content: no listing, no failure state.
+  await expect(main(page).getByRole("heading")).toHaveText([
+    activityLimitHeading,
+  ]);
+  await expect(main(page).getByRole("button")).toHaveCount(1);
+  // The site header stays, with its way home and to Contribute.
+  const header = page.getByRole("banner");
+  await expect(
+    header.getByRole("link", { name: "Durables home" }),
+  ).toBeVisible();
+  await expect(header.getByRole("link", { name: "Contribute" })).toBeVisible();
+  await expect(accountMenu(page)).toBeVisible();
+}
+
+test.describe("at the read limits", () => {
+  test("a reader over the version limit opens an activity and sees the limit message under the site header", async ({
+    page,
+    expectAccessible,
+    publishListing,
+    reachReadLimit,
+  }) => {
+    const answers = apiAnswers(page);
+    const opened: PublishedListing[] = [];
+
+    // The limit's window is the wall-clock minute. When it ends between the reader's last read
+    // and the page's own, the page loads the listing and the browser keeps that version for
+    // good, so each try is a new reader opening a version the browser has never read.
+    await expect(async () => {
+      const published = await publishListing(slackListing);
+      opened.push(published);
+      await reachReadLimit(versionPath(published));
+      await page.goto(`/${published.address}`);
+      await expect(activityLimitMessage(page)).toBeVisible({ timeout: 10_000 });
+    }).toPass();
+    const listing = opened.at(-1);
+    if (listing === undefined) throw new Error("No activity was opened.");
+
+    await expectActivityLimitMessage(page);
+    // The version is what was refused. The listing read has its own budget and was answered.
+    expect(answers.get(versionPath(listing))).toBe(429);
+    await expect.poll(() => answers.get(listingPath(listing))).toBe(200);
+    await expectAccessible();
+  });
+
+  test("a reader over the browse limit opens an activity and sees the same limit message when the listing is refused", async ({
+    page,
+    expectAccessible,
+    publishListing,
+    reachReadLimit,
+  }) => {
+    const answers = apiAnswers(page);
+    const listing = await publishListing(slackListing);
+
+    // As above: a window that ends before the page's own read lets the listing load, so a new
+    // reader uses up the new minute's reads and opens the activity again.
+    await expect(async () => {
+      await reachReadLimit(browsePath);
+      await page.goto(`/${listing.address}`);
+      await expect(activityLimitMessage(page)).toBeVisible({ timeout: 10_000 });
+    }).toPass();
+
+    await expectActivityLimitMessage(page);
+    // The listing is what was refused. The version read has its own budget and was answered.
+    expect(answers.get(listingPath(listing))).toBe(429);
+    await expect.poll(() => answers.get(versionPath(listing))).toBe(200);
+    await expectAccessible();
+  });
+
+  test("the version read refuses a client over its limit with a 429 and a retry time of 60 seconds", async ({
+    publishListing,
+    reachReadLimit,
+  }) => {
+    const listing = await publishListing(slackListing);
+
+    const refused = await reachReadLimit(versionPath(listing));
+
+    expect(refused.status()).toBe(429);
+    expect(refused.headers()["retry-after"]).toBe(
+      String(readLimitRetrySeconds),
+    );
+    expect(refused.headers()["content-type"]).toContain(
+      "application/problem+json",
+    );
+    expect(await refused.json()).toMatchObject({
+      type: readLimitedType,
+      status: 429,
+      retryAfter: readLimitRetrySeconds,
+    });
+  });
+
+  test("a reader at the version limit leaves the next reader the activity", async ({
+    page,
+    publishListing,
+    reachReadLimit,
+    signIn,
+  }) => {
+    const listing = await publishListing(slackListing);
+    const refused = await reachReadLimit(versionPath(listing));
+    expect(refused.status()).toBe(429);
+
+    // The next reader signs in on the same site moments later, as the next limit test's does.
+    await signIn({ name: publisherName });
+
+    const answered = await page.request.get(versionPath(listing));
+    expect(answered.status()).toBe(200);
+    await page.goto(`/${listing.address}`);
+    await expect(
+      main(page).getByRole("heading", { level: 1, name: slackListing.title }),
+    ).toBeVisible();
+    await expect(activityLimitMessage(page)).toHaveCount(0);
+  });
+
+  test("opening one activity twice quickly reaches no limit", async ({
+    page,
+    expectAccessible,
+    publishListing,
+    signIn,
+  }) => {
+    const answers: number[] = [];
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname.startsWith("/api/"))
+        answers.push(response.status());
+    });
+    const listing = await publishListing(slackListing);
+    // A reader of their own, so no other test's reads count towards their limits.
+    await signIn({ name: publisherName });
+    const title = main(page).getByRole("heading", {
+      level: 1,
+      name: slackListing.title,
+    });
+
+    await page.goto(`/${listing.address}`);
+    await expect(title).toBeVisible();
+    await page.goto(`/${listing.address}`);
+    await expect(title).toBeVisible();
+
+    await expect(sectionHeading(page, "Source")).toBeVisible();
+    await expect(activityLimitMessage(page)).toHaveCount(0);
+    expect(answers).not.toContain(429);
+    await expectAccessible();
   });
 });

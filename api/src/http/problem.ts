@@ -36,6 +36,11 @@ export interface ProblemInit {
    * They are added to the body beside the standard members, which they never replace.
    */
   extensions?: Record<string, unknown>;
+  /**
+   * Response headers the problem type defines, such as a rate-limit answer's Retry-After.
+   * They go on the response, never in the body.
+   */
+  headers?: Record<string, string>;
 }
 
 const titles: Partial<Record<ProblemStatus, string>> = {
@@ -67,9 +72,14 @@ export const problem = ({
   ...(errors === undefined ? {} : { errors }),
 });
 
-/** The one way an error response is written. */
-export const problemResponse = (c: Context, details: ProblemDetails) =>
+/** The one way an error response is written. Headers the problem defines are added to it. */
+export const problemResponse = (
+  c: Context,
+  details: ProblemDetails,
+  headers: Record<string, string> = {},
+) =>
   c.body(JSON.stringify(details), details.status, {
+    ...headers,
     "Content-Type": problemContentType,
   });
 
@@ -79,11 +89,14 @@ export const problemResponse = (c: Context, details: ProblemDetails) =>
  */
 export class ProblemError extends Error {
   readonly problem: ProblemDetails;
+  /** Response headers the problem type defines. Empty for most problems. */
+  readonly headers: Readonly<Record<string, string>>;
 
   constructor(init: ProblemInit) {
     const details = problem(init);
     super(details.detail ?? details.title);
     this.name = "ProblemError";
     this.problem = details;
+    this.headers = { ...init.headers };
   }
 }

@@ -15,6 +15,7 @@ import {
   type VersionDocument,
 } from "../storage/storage";
 import type { ListingResponse, VersionResponse } from "./responses";
+import { freshAddress } from "../http/read-limit-testing";
 
 // Reading a published activity over HTTP, against real local D1 and R2. Tests assert the
 // cache headers each response carries, not that the edge honours them (api/CONVENTIONS.md).
@@ -95,7 +96,10 @@ const versionPath = ({ handle, name, version }: Address) =>
 const listingPath = ({ handle, name }: Address) =>
   `/api/activities/${encodeURIComponent(handle)}/${encodeURIComponent(name)}`;
 
-const get = (path: string) => exports.default.fetch(`http://localhost${path}`);
+const get = (path: string) =>
+  exports.default.fetch(`http://localhost${path}`, {
+    headers: { "CF-Connecting-IP": freshAddress() },
+  });
 
 /** A 404 Problem Details response that nothing may keep for good. */
 const expectNotFound = async (response: Response) => {
