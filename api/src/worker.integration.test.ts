@@ -29,7 +29,8 @@ describe.each([
     expect(await response.json()).toEqual({
       jsonrpc: "2.0",
       id: 1,
-      result: { tools: [] },
+      // The MCP app's tool list: get_activity is the only tool registered so far.
+      result: { tools: [expect.objectContaining({ name: "get_activity" })] },
     });
   });
 

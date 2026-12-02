@@ -160,8 +160,8 @@ describe("connecting to /mcp without signing in", () => {
     const answer = await answerOf(response);
     expect(answer.error).toBeUndefined();
     const { tools } = ListToolsResultSchema.parse(answer.result);
-    // No tool is registered yet. Each tool's story adds its own.
-    expect(tools).toEqual([]);
+    // Each tool's story adds its own. get_activity is the only one registered so far.
+    expect(tools.map(({ name }) => name)).toEqual(["get_activity"]);
   });
 
   test.each(["prompts/list", "resources/list", "resources/templates/list"])(
@@ -215,7 +215,7 @@ describe("connecting to /mcp without signing in", () => {
     expect(instructions).toBe(publisherTextWarning);
     expect(client.getServerVersion()).toMatchObject(serverInfo);
     expect(Object.keys(capabilities ?? {})).toEqual(["tools"]);
-    expect(tools).toEqual([]);
+    expect(tools.map(({ name }) => name)).toEqual(["get_activity"]);
   });
 });
 
