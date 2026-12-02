@@ -149,6 +149,7 @@ The rules for working in `api/`: the Hono API on Cloudflare Workers, with D1 and
   - Only the outside world is faked: the OAuth providers' endpoints are mocked with MSW (`@msw/cloudflare`).
   - D1, R2 and internal modules are always real.
 - **Commands:**
+  - Outside the dev container (a dispatched specialist always is), run the setup that `.devcontainer/post-create.sh` would have run, before any test or lint: `npm exec --workspace e2e -- playwright install chromium`, `npm run get --workspace infrastructure`, `npm run build:types --workspace api`. A missing browser, `.gen/` or API types is a setup step to run, not a failure to report.
   - `npm test` in `api` runs both levels.
   - `npm run test:unit` and `npm run test:integration` run one level alone.
   - The root `npm test` runs every surface.
