@@ -1,0 +1,455 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import {
+  CallToolResultSchema,
+  InitializeResultSchema,
+  LATEST_PROTOCOL_VERSION,
+  ListToolsResultSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker-provider.js";
+import { env, exports } from "cloudflare:workers";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { connectingAddressHeader } from "../http/read-limit";
+import { freshAddress } from "../http/read-limit-testing";
+import { createMcpApp } from "./app";
+import { limitToolRead } from "./read-limit";
+import { serverInfo, type ToolRegistration } from "./server";
+
+// The MCP server at /mcp, driven over HTTP in the Workers runtime through the Worker
+// wrangler.toml names. This is where the SDK is proved to run there (ADR 0016).
+
+const mcpUrl = "http://localhost/mcp";
+
+const siteMessage =
+  "Too many requests in a short time. Try again in 60 seconds.";
+
+/** JSON-RPC's own error codes. */
+const parseError = -32700;
+const methodNotFound = -32601;
+const internalError = -32603;
+
+/** The headers the protocol asks of every POST. */
+const protocolHeaders = {
+  "Content-Type": "application/json",
+  Accept: "application/json, text/event-stream",
+};
+
+interface JsonRpcAnswer {
+  jsonrpc: string;
+  id: number | string | null;
+  result?: unknown;
+  error?: { code: number; message: string };
+}
+
+const rpc = (method: string, params?: unknown) =>
+  JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method,
+    ...(params === undefined ? {} : { params }),
+  });
+
+const initializeBody = rpc("initialize", {
+  protocolVersion: LATEST_PROTOCOL_VERSION,
+  capabilities: {},
+  clientInfo: { name: "test-agent", version: "1.0.0" },
+});
+
+/** Sends one protocol message to the Worker's /mcp, as a client with its own address. */
+const post = (body: string, headers: Record<string, string> = {}) =>
+  exports.default.fetch(mcpUrl, {
+    method: "POST",
+    headers: {
+      ...protocolHeaders,
+      [connectingAddressHeader]: freshAddress(),
+      ...headers,
+    },
+    body,
+  });
+
+const answerOf = (response: Response) => response.json<JsonRpcAnswer>();
+
+/** Signs in through the local fake provider as a new publisher, and returns the cookie. */
+const signIn = async (): Promise<string> => {
+  const response = await exports.default.fetch(
+    "http://localhost/api/session/providers/fake",
+    {
+      method: "POST",
+      headers: {
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "Ada Lovelace",
+        providerAccountId: `publisher-${crypto.randomUUID()}`,
+      }),
+    },
+  );
+  expect(response.status).toBe(204);
+  return (response.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("connecting to /mcp without signing in", () => {
+  test("initialize answers with the server's capabilities, no session ID and no cookie", async () => {
+    const response = await post(initializeBody);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/json");
+    expect(response.headers.get("Mcp-Session-Id")).toBeNull();
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    const answer = await answerOf(response);
+    expect(answer.error).toBeUndefined();
+    const result = InitializeResultSchema.parse(answer.result);
+    expect(result.protocolVersion).toBe(LATEST_PROTOCOL_VERSION);
+    expect(result.serverInfo).toMatchObject(serverInfo);
+    expect(Object.keys(result.capabilities)).toEqual(["tools"]);
+  });
+
+  test("declares no prompts and no resources", async () => {
+    const response = await post(initializeBody);
+
+    const { capabilities } = InitializeResultSchema.parse(
+      (await answerOf(response)).result,
+    );
+    expect(capabilities.prompts).toBeUndefined();
+    expect(capabilities.resources).toBeUndefined();
+  });
+
+  test("the tool list is a valid answer with no session ID and no cookie", async () => {
+    const response = await post(rpc("tools/list"));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Mcp-Session-Id")).toBeNull();
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    const answer = await answerOf(response);
+    expect(answer.error).toBeUndefined();
+    const { tools } = ListToolsResultSchema.parse(answer.result);
+    // No tool is registered yet. Each tool's story adds its own.
+    expect(tools).toEqual([]);
+  });
+
+  test.each(["prompts/list", "resources/list", "resources/templates/list"])(
+    "%s is answered as a method the server does not have",
+    async (method) => {
+      const response = await post(rpc(method));
+
+      expect(response.status).toBe(200);
+      const answer = await answerOf(response);
+      expect(answer.result).toBeUndefined();
+      expect(answer.error?.code).toBe(methodNotFound);
+    },
+  );
+
+  test("a notification is accepted with no body and no cookie", async () => {
+    const response = await post(
+      JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+    );
+
+    expect(response.status).toBe(202);
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+  });
+
+  test("sets the security headers on its answers", async () => {
+    const response = await post(initializeBody);
+
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+    expect(response.headers.get("Strict-Transport-Security")).toContain(
+      "max-age=",
+    );
+    expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+  });
+
+  test("the SDK's own client connects and lists the tools", async () => {
+    const client = new Client(
+      { name: "test-agent", version: "1.0.0" },
+      { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
+    );
+    const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), {
+      fetch: (input, init) => exports.default.fetch(new Request(input, init)),
+    });
+
+    await client.connect(transport);
+    const capabilities = client.getServerCapabilities();
+    const { tools } = await client.listTools();
+    await client.close();
+
+    expect(transport.sessionId).toBeUndefined();
+    expect(client.getServerVersion()).toMatchObject(serverInfo);
+    expect(Object.keys(capabilities ?? {})).toEqual(["tools"]);
+    expect(tools).toEqual([]);
+  });
+});
+
+describe("a session cookie on a request to /mcp", () => {
+  test("changes nothing in the answer, and no cookie is set", async () => {
+    const cookie = await signIn();
+    expect(cookie).not.toBe("");
+
+    const anonymous = await post(initializeBody);
+    const signedIn = await post(initializeBody, { Cookie: cookie });
+
+    expect(signedIn.status).toBe(anonymous.status);
+    expect([...signedIn.headers.keys()].sort()).toEqual(
+      [...anonymous.headers.keys()].sort(),
+    );
+    expect(signedIn.headers.get("Set-Cookie")).toBeNull();
+    expect(anonymous.headers.get("Set-Cookie")).toBeNull();
+    expect(await signedIn.json()).toEqual(await anonymous.json());
+  });
+
+  test("changes nothing in the tool list", async () => {
+    const cookie = await signIn();
+
+    const anonymous = await post(rpc("tools/list"));
+    const signedIn = await post(rpc("tools/list"), { Cookie: cookie });
+
+    expect(signedIn.status).toBe(anonymous.status);
+    expect(signedIn.headers.get("Set-Cookie")).toBeNull();
+    expect(await signedIn.json()).toEqual(await anonymous.json());
+  });
+});
+
+describe("the origin check", () => {
+  test("a cross-site POST to /mcp is answered", async () => {
+    const response = await post(initializeBody, {
+      "Sec-Fetch-Site": "cross-site",
+      Origin: "https://agent.example",
+    });
+
+    expect(response.status).toBe(200);
+    const answer = await answerOf(response);
+    expect(InitializeResultSchema.safeParse(answer.result).success).toBe(true);
+  });
+
+  test("a POST to /mcp with no Sec-Fetch-Site header is answered", async () => {
+    const response = await post(rpc("tools/list"));
+
+    expect(response.status).toBe(200);
+  });
+
+  test("the same cross-site POST to an /api write route is still refused with 403", async () => {
+    const response = await exports.default.fetch(
+      "http://localhost/api/checks",
+      {
+        method: "POST",
+        headers: {
+          ...protocolHeaders,
+          "Sec-Fetch-Site": "cross-site",
+          Origin: "https://agent.example",
+        },
+        body: initializeBody,
+      },
+    );
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("Content-Type")).toBe(
+      "application/problem+json",
+    );
+  });
+});
+
+describe("a malformed protocol message", () => {
+  test("that is not JSON gets the protocol's parse error, not a 500", async () => {
+    const response = await post("{ this is not JSON");
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get("Content-Type")).toBe("application/json");
+    const answer = await answerOf(response);
+    expect(answer).toMatchObject({ jsonrpc: "2.0", id: null });
+    expect(answer.error?.code).toBe(parseError);
+  });
+
+  test("that is JSON but not a protocol message gets the protocol's error, not a 500", async () => {
+    const response = await post(JSON.stringify({ hello: "world" }));
+
+    expect(response.status).toBe(400);
+    const answer = await answerOf(response);
+    expect(answer).toMatchObject({ jsonrpc: "2.0", id: null });
+    expect(answer.error?.code).toBe(parseError);
+  });
+
+  test("with a method the server does not have gets the protocol's error, not a 500", async () => {
+    const response = await post(rpc("no/such-method"));
+
+    expect(response.status).toBe(200);
+    const answer = await answerOf(response);
+    expect(answer.id).toBe(1);
+    expect(answer.error?.code).toBe(methodNotFound);
+  });
+
+  test("with the wrong content type gets the protocol's error, not a 500", async () => {
+    const response = await post(initializeBody, {
+      "Content-Type": "text/plain",
+    });
+
+    expect(response.status).toBe(415);
+    expect((await answerOf(response)).error).toBeDefined();
+  });
+});
+
+describe("a GET to /mcp", () => {
+  test("is answered by the Worker as the stateless transport answers it, not with a page", async () => {
+    const response = await exports.default.fetch(mcpUrl);
+
+    expect(response.status).toBe(406);
+    expect(response.headers.get("Content-Type")).toBe("application/json");
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    const answer = await answerOf(response);
+    expect(answer).toMatchObject({ jsonrpc: "2.0", id: null });
+    expect(answer.error).toBeDefined();
+  });
+
+  test("that asks for a stream gets the transport's stream, with no session ID, not a page", async () => {
+    const response = await exports.default.fetch(mcpUrl, {
+      headers: { Accept: "text/event-stream" },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("text/event-stream");
+    expect(response.headers.get("Mcp-Session-Id")).toBeNull();
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    await response.body?.cancel();
+  });
+});
+
+describe("the read limit in a tool", () => {
+  // No tool exists yet, so a tool that only calls the helper stands in for one. It counts
+  // against the real VERSION_LIMIT binding wrangler.toml declares: 30 reads a minute.
+  const limited: ToolRegistration = (server, context) => {
+    server.registerTool(
+      "limited",
+      { description: "Counts one read against the version limit." },
+      async () =>
+        (await limitToolRead(context.versionLimit, context.address)) ?? {
+          content: [{ type: "text", text: "allowed" }],
+        },
+    );
+  };
+
+  const callLimited = (headers: Record<string, string>) =>
+    Promise.resolve(
+      createMcpApp([limited]).request(
+        "/mcp",
+        {
+          method: "POST",
+          headers: { ...protocolHeaders, ...headers },
+          body: rpc("tools/call", { name: "limited", arguments: {} }),
+        },
+        env,
+      ),
+    );
+
+  const resultOf = async (response: Response) =>
+    CallToolResultSchema.parse((await answerOf(response)).result);
+
+  const callMany = async (count: number, headers: Record<string, string>) => {
+    for (let i = 0; i < count; i++) {
+      const response = await callLimited(headers);
+      expect(response.status).toBe(200);
+      expect((await resultOf(response)).isError).toBeUndefined();
+    }
+  };
+
+  test("a refused client gets a tool error with the site's message, not an HTTP 429", async () => {
+    const address = freshAddress();
+    await callMany(30, { [connectingAddressHeader]: address });
+
+    const refused = await callLimited({ [connectingAddressHeader]: address });
+
+    expect(refused.status).toBe(200);
+    expect(refused.headers.get("Retry-After")).toBeNull();
+    const body = await refused.text();
+    expect(body).not.toContain(address);
+    const answer = JSON.parse(body) as JsonRpcAnswer;
+    expect(answer.error).toBeUndefined();
+    expect(CallToolResultSchema.parse(answer.result)).toEqual({
+      content: [{ type: "text", text: siteMessage }],
+      isError: true,
+    });
+
+    // Another address has its own budget.
+    const other = await callLimited({
+      [connectingAddressHeader]: freshAddress(),
+    });
+    expect((await resultOf(other)).isError).toBeUndefined();
+  });
+
+  test("a signed-in client is limited by its address, not its session", async () => {
+    const cookie = await signIn();
+    const address = freshAddress();
+    await callMany(30, { [connectingAddressHeader]: address, Cookie: cookie });
+
+    // The same session from another address still has a budget. The same address with no
+    // session has none left.
+    const sameSession = await callLimited({
+      [connectingAddressHeader]: freshAddress(),
+      Cookie: cookie,
+    });
+    const sameAddress = await callLimited({
+      [connectingAddressHeader]: address,
+    });
+
+    expect((await resultOf(sameSession)).isError).toBeUndefined();
+    expect((await resultOf(sameAddress)).isError).toBe(true);
+  });
+
+  test("the tool list names a registered tool", async () => {
+    const response = await createMcpApp([limited]).request(
+      "/mcp",
+      { method: "POST", headers: protocolHeaders, body: rpc("tools/list") },
+      env,
+    );
+
+    const { tools } = ListToolsResultSchema.parse(
+      (await answerOf(response)).result,
+    );
+    expect(tools.map((tool) => tool.name)).toEqual(["limited"]);
+  });
+});
+
+describe("an unexpected failure in the MCP app", () => {
+  const failing: ToolRegistration = () => {
+    throw new Error("internal detail that must not leak");
+  };
+
+  const callFailing = (headers: Record<string, string> = {}) =>
+    Promise.resolve(
+      createMcpApp([failing]).request(
+        "/mcp",
+        {
+          method: "POST",
+          headers: { ...protocolHeaders, ...headers },
+          body: rpc("tools/list"),
+        },
+        env,
+      ),
+    );
+
+  test("is answered as the protocol's internal error, with no internals", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await callFailing();
+
+    expect(response.status).toBe(500);
+    const body = await response.text();
+    expect(JSON.parse(body)).toEqual({
+      jsonrpc: "2.0",
+      error: { code: internalError, message: "Internal error" },
+      id: null,
+    });
+    expect(body).not.toContain("internal detail");
+  });
+
+  test("is logged with the request ID", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await callFailing({ "cf-ray": "test-ray-id" });
+
+    expect(log.mock.calls[0]?.[0]).toMatchObject({ requestId: "test-ray-id" });
+  });
+});
