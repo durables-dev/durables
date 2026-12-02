@@ -50,7 +50,7 @@ The rules for working in `infrastructure/`: the CDK Terrain project that defines
 - Secrets are sensitive `TerraformVariable`s declared in `main.ts` and supplied as `TF_VAR_*` environment variables at deploy. Provider and backend settings (`CLOUDFLARE_API_TOKEN`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SSE_CUSTOMER_KEY`, and `AWS_ENDPOINT_URL_S3`, the R2 endpoint `https://<account-id>.r2.cloudflarestorage.com`) are read by Terraform, never by TypeScript. A backend cannot read Terraform variables, so the endpoint is an environment variable.
 - Nothing in TypeScript reads the environment or a file for a secret, token or ID. What TypeScript reads lands in `cdktf.out`.
 - State is in R2 (`S3Backend` in `main.ts`), with lockfile locking and a customer-supplied encryption key. The state bucket and its token exist outside this project and are created by hand. Reading state is reading production's secrets; the token is scoped to that bucket alone.
-- The deploy token carries only what the resources need: Workers, D1 (including write, for migrations), R2, DNS, Account Settings (analytics). The R2 state token is a separate token.
+- The deploy token carries only what the resources need: Workers, D1 (including write, for migrations), R2, DNS, Account Settings (analytics), Bot Management (write, on the zone, for the crawler policy). The R2 state token is a separate token.
 
 ## Deploying
 
