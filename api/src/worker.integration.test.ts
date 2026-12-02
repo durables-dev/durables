@@ -1,3 +1,4 @@
+import { ListToolsResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
 import localWorker from "./dev";
@@ -26,11 +27,15 @@ describe.each([
     const response = await worker.request("/mcp", toolList(), env);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      jsonrpc: "2.0",
-      id: 1,
-      result: { tools: [] },
-    });
+    const answer = await response.json<{
+      jsonrpc: string;
+      id: number;
+      result: unknown;
+    }>();
+    expect(answer).toMatchObject({ jsonrpc: "2.0", id: 1 });
+    // Each tool's story adds its own registration.
+    const { tools } = ListToolsResultSchema.parse(answer.result);
+    expect(tools.map((tool) => tool.name)).toEqual(["search"]);
   });
 
   test("sends /api/health to the API app, which still answers { ok: true }", async () => {
