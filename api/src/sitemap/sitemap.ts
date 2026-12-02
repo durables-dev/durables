@@ -3,7 +3,14 @@ import type { AppEnv } from "../app-env";
 import type { LatestAddress } from "../storage/storage";
 
 /** The site's own pages a search engine should index. The contribute flow needs a sign-in. */
-const pages = ["/", "/search", "/terms", "/privacy", "/security"] as const;
+const pages = [
+  "/",
+  "/search",
+  "/agents",
+  "/terms",
+  "/privacy",
+  "/security",
+] as const;
 
 // Crawlers fetch the sitemap rarely; an hour keeps a new listing from waiting long.
 const sitemapCacheControl = "public, max-age=3600";

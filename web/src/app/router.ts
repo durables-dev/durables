@@ -60,6 +60,12 @@ export const routes: RouteObject[] = [
         lazy: () => import("@/features/search/search-route"),
       },
       {
+        // What the MCP server does and how to add it to a coding agent. A static page: it
+        // has no loader and reads nothing from the API.
+        path: "/agents",
+        lazy: () => import("@/features/agents/agents-route"),
+      },
+      {
         path: "/terms",
         lazy: () => import("@/features/legal/terms-route"),
       },

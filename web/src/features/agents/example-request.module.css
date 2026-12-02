@@ -1,0 +1,26 @@
+/* A flow root, so the box grows to hold the floated corner when its message is long. */
+.box {
+  display: flow-root;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  line-height: 1.6;
+}
+
+/* The status then Copy, in the top-right corner. The request's text runs around them, so a
+   long failure message pushes the text down and never covers it. */
+.copy {
+  float: right;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  max-width: 100%;
+  margin: -4px -8px 8px 16px;
+  text-align: right;
+}
+
+.request {
+  margin: 0;
+  overflow-wrap: break-word;
+}

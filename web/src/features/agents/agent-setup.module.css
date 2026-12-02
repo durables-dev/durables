@@ -1,0 +1,29 @@
+/* One column that can shrink below its content, so a long command scrolls inside its code
+   block and never widens the page. */
+.setup,
+.block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.setup {
+  gap: 16px;
+}
+
+.block {
+  gap: 8px;
+}
+
+.how {
+  margin: 0;
+  font-size: var(--text-small);
+  overflow-wrap: break-word;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.file {
+  font-size: var(--text-label);
+}
