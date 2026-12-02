@@ -63,6 +63,37 @@ describe("checking a handle's availability", () => {
     });
   });
 
+  test.each(["agents", "mcp"])(
+    "refuses %s, a path the site answers on, with the taken wording",
+    async (word) => {
+      expect(reservedHandles.has(word)).toBe(true);
+      expect(await checkHandle(word)).toEqual({
+        handle: word,
+        availability: "taken",
+        message: `${word} is taken.`,
+      });
+    },
+  );
+
+  test.each(["agents-dev", "mcpx"])(
+    "accepts %s, which only contains a reserved word",
+    async (handle) => {
+      expect(await checkHandle(handle)).toEqual({
+        handle,
+        availability: "available",
+        message: `${handle} is available.`,
+      });
+    },
+  );
+
+  test("refuses Agents for its capital letter, as a format failure", async () => {
+    expect(await checkHandle("Agents")).toEqual({
+      handle: "Agents",
+      availability: "invalid",
+      message: "Use 3 to 39 lowercase letters, numbers and single hyphens.",
+    });
+  });
+
   test("answers used, retired and reserved handles with the same result and wording", async () => {
     const used = await seedAccount(env.DB, { handle: uniqueHandle("same") });
     const retired = uniqueHandle("same");

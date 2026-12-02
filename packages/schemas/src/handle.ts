@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 // Words no publisher can hold. Activity pages live at /:handle/:name, so web's top-level
-// routes are here (web/CONVENTIONS.md): adding a top-level route means adding it here. So is
-// "assets", the path the site build is served from. The rest are names that would suggest an
-// official account. Every entry fits the format rule.
+// routes are here (web/CONVENTIONS.md): adding a top-level route means adding it here. So are
+// "assets", the path the site build is served from, and "mcp", the path the MCP server for
+// coding agents answers on. The rest are names that would suggest an official account. Every
+// entry fits the format rule.
 export const reservedHandles = new Set([
   "admin",
   "temporal",
@@ -16,6 +17,8 @@ export const reservedHandles = new Set([
   "terms",
   "privacy",
   "security",
+  "agents",
+  "mcp",
 ]);
 
 /**

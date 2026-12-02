@@ -85,9 +85,11 @@ describe("reserved words", () => {
     expect([...reservedHandles].sort()).toEqual(
       [
         "admin",
+        "agents",
         "api",
         "assets",
         "contribute",
+        "mcp",
         "privacy",
         "profile",
         "search",
@@ -118,6 +120,34 @@ describe("reserved words", () => {
     expect(reservedHandles.has("assets")).toBe(true);
     expect(checkHandleRule("assets")).toBe("taken");
   });
+
+  test.each(["agents", "mcp"])(
+    "include %s, a top-level path added for coding agents",
+    (word) => {
+      expect(reservedHandles.has(word)).toBe(true);
+      expect(handleSchema.safeParse(word).success).toBe(false);
+      expect(checkHandleRule(word)).toBe("taken");
+      expect(messagesFor(word)).toEqual([`${word} is taken.`]);
+      expect(messagesFor(word)).toEqual([handleTakenMessage(word)]);
+    },
+  );
+
+  test.each(["agents-dev", "mcpx"])(
+    "leave %s, which only contains a reserved word, to be had",
+    (handle) => {
+      expect(reservedHandles.has(handle)).toBe(false);
+      expect(handleSchema.safeParse(handle).success).toBe(true);
+      expect(checkHandleRule(handle)).toBe("valid");
+    },
+  );
+
+  test.each(["Agents", "Mcp"])(
+    "refuse %s for its uppercase letter, with the format message",
+    (handle) => {
+      expect(checkHandleRule(handle)).toBe("invalid");
+      expect(messagesFor(handle)).toEqual([handleFormatMessage]);
+    },
+  );
 
   test("all pass the format rule, so only the reserved check refuses them", () => {
     for (const word of reservedHandles) {
