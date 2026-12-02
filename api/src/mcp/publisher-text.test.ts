@@ -287,6 +287,19 @@ describe("the warning about publisher-written text", () => {
     expect(publisherTextWarning).toContain("publisherContent");
   });
 
+  test("names the names in detected facts among the publisher-written text", () => {
+    expect(publisherTextWarning).toContain(
+      "Implement snippets with their names, and the names in detected facts: the activity's name, its input and output types, the configuration it reads and its dependencies.",
+    );
+  });
+
+  test("says each such field sits between the markers wherever it appears, in publisherContent or in facts", () => {
+    expect(publisherTextWarning).toContain(
+      `Each such field, wherever it appears, sits between a start marker, ${startMarker("TOKEN")}, and an end marker, ${endMarker("TOKEN")}: in a publisherContent block, or as a name in facts.`,
+    );
+    expect(publisherTextWarning).not.toContain("always inside");
+  });
+
   test("says the token is new for every response", () => {
     expect(publisherTextWarning).toContain(
       "a random value that is new for every response",
