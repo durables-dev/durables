@@ -123,11 +123,35 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-// The footer's links, in the order the design gives them (API map D3).
+const agentsHeading = "Durables for coding agents";
+
+// The footer's links, in the order the design gives them: the legal pages, then For Agents
+// (DUR-122's API map, D1), each with the heading and tab title of the page it opens.
 const footerLinks = [
-  { name: "Terms", path: "/terms", title: "Terms · Durables" },
-  { name: "Privacy", path: "/privacy", title: "Privacy · Durables" },
-  { name: "Security", path: "/security", title: "Security · Durables" },
+  {
+    name: "Terms",
+    path: "/terms",
+    heading: "Terms",
+    title: "Terms · Durables",
+  },
+  {
+    name: "Privacy",
+    path: "/privacy",
+    heading: "Privacy",
+    title: "Privacy · Durables",
+  },
+  {
+    name: "Security",
+    path: "/security",
+    heading: "Security",
+    title: "Security · Durables",
+  },
+  {
+    name: "For Agents",
+    path: "/agents",
+    heading: agentsHeading,
+    title: "For Agents · Durables",
+  },
 ] as const;
 
 function footerNav(page: Page) {
@@ -136,11 +160,24 @@ function footerNav(page: Page) {
     .getByRole("navigation", { name: "Footer" });
 }
 
+function forAgentsLink(page: Page) {
+  return footerNav(page).getByRole("link", { name: "For Agents", exact: true });
+}
+
+// Every other link in the footer: Kisasa in the credit, the legal pages, and GitHub.
+const otherFooterLinks = [
+  "Kisasa",
+  "Terms",
+  "Privacy",
+  "Security",
+  "Durables on GitHub",
+] as const;
+
 test.describe("the footer", () => {
   // The legal pages are for anyone, so the footer is tested as an anonymous visitor.
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test("lists Terms, Privacy and Security, in that order, then GitHub", async ({
+  test("lists Terms, Privacy, Security and For Agents, in that order, then GitHub", async ({
     page,
     expectAccessible,
   }) => {
@@ -157,7 +194,7 @@ test.describe("the footer", () => {
     await expectAccessible();
   });
 
-  for (const { name, path, title } of footerLinks) {
+  for (const { name, path, heading, title } of footerLinks) {
     test(`the home page footer's ${name} link lands on the ${name} page`, async ({
       page,
       expectAccessible,
@@ -174,13 +211,105 @@ test.describe("the footer", () => {
 
       await expect(page).toHaveURL(path);
       await expect(
-        page.getByRole("main").getByRole("heading", { level: 1, name }),
+        page
+          .getByRole("main")
+          .getByRole("heading", { level: 1, name: heading }),
       ).toBeVisible();
       await expect(page).toHaveTitle(title);
       await expect(page.getByRole("contentinfo")).toBeVisible();
       await expectAccessible();
     });
   }
+
+  // Pages of different kinds that have a footer: a legal page, the results, the Sign in
+  // page, and an address no page answers.
+  for (const { from, path } of [
+    { from: "the Terms page", path: "/terms" },
+    { from: "the search results", path: "/search" },
+    { from: "the Sign in page", path: "/sign-in" },
+    { from: "an address no page answers", path: "/no-such-page" },
+  ]) {
+    test(`from ${from}, the footer's For Agents link lands on the agents page`, async ({
+      page,
+      expectAccessible,
+    }) => {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      // Away from the agents page, the link is not marked as the current page.
+      await expect(forAgentsLink(page)).not.toHaveAttribute("aria-current");
+
+      await forAgentsLink(page).click();
+
+      await expect(page).toHaveURL("/agents");
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("heading", { level: 1, name: agentsHeading }),
+      ).toBeVisible();
+      await expect(page).toHaveTitle("For Agents · Durables");
+      await expectAccessible();
+    });
+  }
+
+  for (const scheme of ["dark", "light"] as const) {
+    test(`on the agents page under a ${scheme} colour scheme, For Agents is marked as the current page and the page passes the accessibility scan`, async ({
+      page,
+      expectAccessible,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/agents");
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("heading", { level: 1, name: agentsHeading }),
+      ).toBeVisible();
+
+      const footer = page.getByRole("contentinfo");
+      await footer.scrollIntoViewIfNeeded();
+      await expect(footer).toBeInViewport();
+      await expect(forAgentsLink(page)).toHaveAttribute("aria-current", "page");
+      // It is the only link in the footer that is.
+      await expect(footer.getByRole("link")).toHaveCount(
+        otherFooterLinks.length + 1,
+      );
+      for (const name of otherFooterLinks) {
+        await expect(
+          footer.getByRole("link", { name, exact: true }),
+        ).not.toHaveAttribute("aria-current");
+      }
+      await expectAccessible();
+    });
+  }
+
+  test("on the home page, For Agents is not marked as the current page", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Temporal activities, ready to use.",
+      }),
+    ).toBeVisible();
+
+    await expect(forAgentsLink(page)).toBeVisible();
+    await expect(forAgentsLink(page)).not.toHaveAttribute("aria-current");
+  });
+
+  test("the Contribute flow has no footer, so no For Agents link", async ({
+    page,
+    expectAccessible,
+  }) => {
+    await page.goto("/contribute");
+
+    await expect(page).toHaveURL("/contribute/profile");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "New activity" }),
+    ).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "For Agents" })).toHaveCount(0);
+    await expectAccessible();
+  });
 
   test("from the Terms page, the footer reaches Privacy and then Security", async ({
     page,
@@ -225,13 +354,28 @@ test.describe("the footer", () => {
       const footer = page.getByRole("contentinfo");
       await footer.scrollIntoViewIfNeeded();
       await expect(footer).toBeInViewport();
-      // Kisasa in the credit, the legal pages, then GitHub.
+      // Kisasa in the credit, the legal pages and For Agents, then GitHub.
       await expect(footer.getByRole("link")).toHaveCount(
         footerLinks.length + 2,
       );
       await expectAccessible();
     });
   }
+});
+
+test("a signed-in publisher's Contribute flow has no footer, so no For Agents link", async ({
+  page,
+}) => {
+  await page.goto("/contribute");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "New activity" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("banner").getByRole("button", { name: "Account menu" }),
+  ).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "For Agents" })).toHaveCount(0);
 });
 
 test(

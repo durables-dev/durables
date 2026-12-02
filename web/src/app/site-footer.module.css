@@ -51,6 +51,11 @@
   text-decoration: underline;
 }
 
+/* The link to the page the visitor is on. */
+.link[aria-current="page"] {
+  color: var(--fg);
+}
+
 .link:hover .icon {
   color: var(--fg);
 }

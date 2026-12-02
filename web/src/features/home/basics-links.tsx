@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { Link } from "react-router";
 import { BasicsDialog } from "./basics-dialog";
 import styles from "./basics-links.module.css";
 
@@ -35,12 +36,17 @@ const basics: readonly Basic[] = [
 
 // "What is Temporal?" and "What is an activity?" under the home page's headline. Each opens
 // its explanation; however the dialog closes, focus goes back to the button that opened it.
+// "Using with coding agents" sits beside them and looks the same, but is a plain link to the
+// agents page and opens no dialog.
 export function BasicsLinks() {
   return (
     <div className={styles["links"]}>
       {basics.map((basic) => (
         <BasicsLink key={basic.label} basic={basic} />
       ))}
+      <Link to="/agents" className={styles["link"]}>
+        Using with coding agents
+      </Link>
     </div>
   );
 }
