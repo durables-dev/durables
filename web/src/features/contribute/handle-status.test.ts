@@ -46,6 +46,27 @@ describe("handleStatus", () => {
     });
   });
 
+  test.each(["agents", "mcp"])(
+    "%s, a path the site answers on, is taken without a lookup",
+    (word) => {
+      expect(handleStatus(word, pending)).toEqual({
+        kind: "taken",
+        message: `${word} is taken.`,
+      });
+      expect(needsLookup(word)).toBe(false);
+    },
+  );
+
+  test.each(["agents-dev", "mcpx"])(
+    "%s, which only contains a reserved word, is looked up like any handle",
+    (handle) => {
+      expect(needsLookup(handle)).toBe(true);
+      expect(
+        handleStatus(handle, { state: "answered", availability: "available" }),
+      ).toEqual({ kind: "available", message: `${handle} is available.` });
+    },
+  );
+
   test("a valid handle reads Checking… while it is looked up", () => {
     expect(handleStatus("ddieruf", pending)).toEqual({
       kind: "checking",
