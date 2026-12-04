@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { connectingAddressHeader, readLimitedType } from "../http/read-limit";
-import { freshAddress } from "../http/read-limit-testing";
+import { freshAddress, waitForRoomInWindow } from "../http/read-limit-testing";
 import { createProductionApp } from "../index";
 import { seedAccount, seedListing, seedVersion } from "../storage/seed";
 import type { BrowseResponse, ListingResponse } from "./responses";
@@ -200,6 +200,8 @@ describe("under the browse read limit", () => {
 });
 
 describe("over the browse read limit", () => {
+  beforeEach(waitForRoomInWindow);
+
   test("the 121st browse request in a minute is refused with the read-limit answer", async () => {
     const client = freshAddress();
     await readEach(times(browseLimit, browsePath()), () => from(client));
