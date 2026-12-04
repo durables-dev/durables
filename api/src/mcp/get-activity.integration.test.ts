@@ -6,11 +6,11 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker-provider.js";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import type { StoredFacts } from "../checks/facts";
 import { versionCacheControl } from "../http/cache-control";
 import { connectingAddressHeader, fallbackClientKey } from "../http/read-limit";
-import { freshAddress } from "../http/read-limit-testing";
+import { freshAddress, waitForRoomInWindow } from "../http/read-limit-testing";
 import {
   seedAccount,
   seedDeprecation,
@@ -802,6 +802,8 @@ describe("get_activity in the tool list", () => {
 });
 
 describe("the read limit on get_activity", () => {
+  beforeEach(waitForRoomInWindow);
+
   /** A limit that answers `success` to every call, and records each key it is asked about. */
   const recordingLimit = (success: boolean) => {
     const keys: string[] = [];

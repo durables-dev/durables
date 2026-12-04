@@ -6,10 +6,10 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker-provider.js";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import type { PublishResponse } from "../activities/responses";
 import { connectingAddressHeader } from "../http/read-limit";
-import { freshAddress } from "../http/read-limit-testing";
+import { freshAddress, waitForRoomInWindow } from "../http/read-limit-testing";
 import { Storage, type ListingKey } from "../storage/storage";
 import type { GetActivityAnswer } from "./get-activity";
 import type { SearchAnswer } from "./search";
@@ -586,6 +586,8 @@ describe("both tools in one session with no sign-in", () => {
 // The limits themselves, so the real bindings count (api/CONVENTIONS.md, Test levels). One
 // session uses up one budget from its own address, then calls the other tool from that address.
 describe("the two read budgets", () => {
+  beforeEach(waitForRoomInWindow);
+
   test("using up the version budget leaves search answering", async () => {
     const publisher = await newPublisher();
     const word = newWord();
