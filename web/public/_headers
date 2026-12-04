@@ -6,3 +6,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# The AI Catalog, which points coding agents' clients to the MCP server's Server Card (ADR 0016).
+/.well-known/ai-catalog.json
+  Content-Type: application/ai-catalog+json

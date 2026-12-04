@@ -24,5 +24,10 @@ test("reads the values the Worker must share with api", () => {
 test("reads the paths the Worker answers before the site's assets", () => {
   const config = readWranglerConfig(wranglerToml);
 
-  expect(config.runWorkerFirst).toEqual(["/api/*", "/sitemap.xml", "/mcp"]);
+  expect(config.runWorkerFirst).toEqual([
+    "/api/*",
+    "/sitemap.xml",
+    "/mcp",
+    "/mcp/server-card",
+  ]);
 });

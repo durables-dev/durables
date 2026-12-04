@@ -19,12 +19,13 @@ type = "Text"
 globs = ["**/*.svg"]
 fallthrough = true
 
-# The website's build, served by this Worker. The API, the sitemap and the MCP server run first.
+# The website's build, served by this Worker. The API, the sitemap, the MCP server and its Server
+# Card run first.
 [assets]
 directory = "../web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/sitemap.xml", "/mcp"]
+run_worker_first = ["/api/*", "/sitemap.xml", "/mcp", "/mcp/server-card"]
 
 [[d1_databases]]
 binding = "DB"

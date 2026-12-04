@@ -158,6 +158,7 @@ test("the Worker answers the API, the sitemap and the MCP server before the site
     "/api/*",
     "/sitemap.xml",
     "/mcp",
+    "/mcp/server-card",
   ]);
 });
 

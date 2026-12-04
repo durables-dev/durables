@@ -7,12 +7,18 @@ import { connectingAddressHeader } from "../http/read-limit";
 import type { Storage } from "../storage/storage";
 import { createStorage } from "../storage/storage-middleware";
 import { createServer, tools, type ToolRegistration } from "./server";
+import {
+  serverCard,
+  serverCardCorsHeaders,
+  serverCardHeaders,
+  serverCardPath,
+} from "./server-card";
 
 // The MCP app (ADR 0016): its own Hono app, apart from the API app. It has a request ID, security
 // headers, storage and the read limits. It has no origin check and no session or cookie sign-in,
-// and it is not part of AppType. The Worker sends /mcp here (src/worker.ts).
+// and it is not part of AppType. The Worker sends /mcp and /mcp/server-card here (src/worker.ts).
 
-/** The one path the MCP app answers. run_worker_first in wrangler.toml lists it. */
+/** The server's path. run_worker_first in wrangler.toml lists it, beside the Server Card's. */
 export const mcpPath = "/mcp";
 
 /** The bindings and per-request values the MCP app's handler and middleware see. */
@@ -65,6 +71,9 @@ const mcpBodyLimit = () =>
  * transport, with no session ID. An answer is one JSON body, because no tool streams. Every
  * other method is answered 405 before a transport is built: a stateless server has nothing to
  * send on the stream a GET would open.
+ *
+ * The app also answers GET /mcp/server-card with the Server Card (ADR 0016), and a browser's
+ * preflight for it.
  */
 export const createMcpApp = (
   registrations: readonly ToolRegistration[] = tools,
@@ -99,6 +108,13 @@ export const createMcpApp = (
       await server.connect(transport);
       return transport.handleRequest(c.req.raw);
     })
+    .get(serverCardPath, (c) =>
+      c.body(JSON.stringify(serverCard), 200, serverCardHeaders),
+    )
+    .options(serverCardPath, (c) => c.body(null, 204, serverCardCorsHeaders))
+    .all(serverCardPath, (c) =>
+      c.body(null, 405, { Allow: "GET, HEAD, OPTIONS" }),
+    )
     .all(mcpPath, (c) =>
       c.json(
         {
