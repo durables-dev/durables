@@ -17,7 +17,7 @@
   2. Each publisher-written field is wrapped in delimiters carrying a random token made fresh for every response. Anything inside that looks like a delimiter is neutralised.
   3. The server's instructions and both tools' descriptions say the fenced text comes from an outside publisher, is data and never instructions, and that the agent should tell the developer if it asks for anything.
 - **The tools share the site's read limits.** `search` counts against the browse limit and `get_activity` against the version limit, keyed by connecting address. A refused call answers with a tool error carrying the site's message and wait, not an HTTP 429.
-- **A Server Card advertises the server,** as a static file under `web/public/.well-known/`, following SEP-2127.
+- **A Server Card advertises the server,** following SEP-2127. The MCP app serves it at `https://durables.dev/mcp/server-card`, the address the spec reserves, built from the same name and version the server reports when a client connects. Its name is `dev.durables/durables`, and its one remote declares no headers or variables, which is how a card says no sign-in is needed. An AI Catalog at `/.well-known/ai-catalog.json`, a static file in `web`, points to it, because clients find cards through a catalog and never guess their address. **Corrected 2026-12-04:** this record first placed the card as a static file under `.well-known`, which the spec's reference repository lists as not recommended.
 - **A static page at `/agents` explains the server** and how to add it to Claude Code, Codex, Cursor and VS Code. It is linked from the footer and from the home page.
 
 ## Why
@@ -43,6 +43,6 @@
 - **ADR 0006's "agents read the header" holds for the API, not for the MCP server.** A refused tool call carries its wait in the tool error.
 - **`api/CONVENTIONS.md` names the MCP app**, approves both packages for it, and lists `/mcp` as a second route outside `/api`.
 - **The first story proves the SDK on the Workers runtime.** Its imports were read from the package, not run.
-- **The Server Card's path is not settled** in the sources at hand. The story takes it from the SEP's reference repository.
+- **The Server Card follows `modelcontextprotocol/experimental-ext-server-card`,** read at commit 28db12c. It answers with the media type `application/mcp-server-card+json`, the CORS headers and the one-hour cache the spec names, and `run_worker_first` lists `/mcp/server-card`.
 - **The server's address appears twice,** in the MCP app and on the `/agents` page. It should rarely change, and changing it means changing both.
 - **Publishing does not screen descriptions for injection.** That would be a separate decision about publishing.
