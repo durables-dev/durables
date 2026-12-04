@@ -20,3 +20,14 @@ test("reads the values the Worker must share with api", () => {
   ]);
   expect(config.crons).toEqual(["0 3 * * *"]);
 });
+
+test("reads the paths the Worker answers before the site's assets", () => {
+  const config = readWranglerConfig(wranglerToml);
+
+  expect(config.runWorkerFirst).toEqual([
+    "/api/*",
+    "/sitemap.xml",
+    "/mcp",
+    "/mcp/server-card",
+  ]);
+});

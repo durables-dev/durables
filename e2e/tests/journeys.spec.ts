@@ -75,11 +75,13 @@ test.describe("as an anonymous visitor", () => {
             name: "Temporal activities, ready to use.",
           }),
         ).toBeVisible();
-        // The legal pages, then GitHub, which is the mark alone and so has no text.
+        // The legal pages, For Agents, then GitHub, which is the mark alone and so has no
+        // text.
         await expect(footer.getByRole("link")).toHaveText([
           "Terms",
           "Privacy",
           "Security",
+          "For Agents",
           "",
         ]);
         await expectAccessible();
@@ -105,6 +107,92 @@ test.describe("as an anonymous visitor", () => {
 
       expect(visited).toEqual(["/", "/terms", "/privacy", "/security"]);
       expect(refused).toEqual([]);
+    },
+  );
+
+  test(
+    "an anonymous visitor reaches the agents page from the home page's link and from the footer of every page that has one, but not from Contribute",
+    { tag: "@journey" },
+    async ({ page, expectAccessible }) => {
+      const main = page.getByRole("main");
+      const agentsHeading = main.getByRole("heading", {
+        level: 1,
+        name: "Durables for coding agents",
+      });
+      const forAgents = page
+        .getByRole("contentinfo")
+        .getByRole("navigation", { name: "Footer" })
+        .getByRole("link", { name: "For Agents", exact: true });
+
+      await test.step("the home page links to it under the headline, beside the two explanations", async () => {
+        await page.goto("/");
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: "Temporal activities, ready to use.",
+          }),
+        ).toBeVisible();
+        await expect(
+          main.getByRole("button", { name: "What is Temporal?" }),
+        ).toBeVisible();
+        await expect(
+          main.getByRole("button", { name: "What is an activity?" }),
+        ).toBeVisible();
+        await expect(
+          main.getByRole("link", {
+            name: "Using with coding agents",
+            exact: true,
+          }),
+        ).toHaveAttribute("href", "/agents");
+      });
+
+      await test.step("the home link opens the agents page, with no dialog", async () => {
+        await main
+          .getByRole("link", { name: "Using with coding agents", exact: true })
+          .click();
+
+        await expect(page).toHaveURL("/agents");
+        await expect(agentsHeading).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expectAccessible();
+      });
+
+      await test.step("on the agents page, the footer marks For Agents as the current page", async () => {
+        await expect(forAgents).toHaveAttribute("aria-current", "page");
+      });
+
+      for (const path of [
+        "/",
+        "/search",
+        "/terms",
+        "/privacy",
+        "/security",
+        "/sign-in",
+      ]) {
+        await test.step(`from ${path}, the footer's For Agents link opens the agents page`, async () => {
+          await page.goto(path);
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await expect(agentsHeading).toHaveCount(0);
+          await expect(forAgents).not.toHaveAttribute("aria-current");
+
+          await forAgents.click();
+
+          await expect(page).toHaveURL("/agents");
+          await expect(agentsHeading).toBeVisible();
+        });
+      }
+
+      await test.step("the Contribute flow has no footer, so no link to it", async () => {
+        await page.goto("/contribute");
+
+        await expect(
+          page.getByRole("heading", { level: 1, name: "New activity" }),
+        ).toBeVisible();
+        await expect(page.getByRole("contentinfo")).toHaveCount(0);
+        await expect(
+          page.getByRole("link", { name: "For Agents" }),
+        ).toHaveCount(0);
+      });
     },
   );
 

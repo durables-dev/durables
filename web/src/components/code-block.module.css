@@ -15,7 +15,7 @@
   padding: 8px 8px 0 16px;
 }
 
-/* Sits at the left; the status and Copy stay at the right. */
+/* Sits at the left; the status and Copy (copy-button.tsx) stay at the right. */
 .caption {
   min-width: 0;
   margin: 0 auto 0 0;
@@ -23,24 +23,6 @@
   font-size: var(--text-label);
   color: var(--code-muted);
   overflow-wrap: anywhere;
-}
-
-.status {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--code-foreground);
-}
-
-.copy {
-  padding: 4px 12px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--accent);
-  color: var(--code-background);
-  font-family: var(--font-body);
-  font-size: var(--text-small);
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .scroller {
@@ -80,6 +62,11 @@
   font: inherit;
   white-space: pre;
   tab-size: 4;
+}
+
+/* With no gutter, the code lines up with the caption above it. */
+.ungutted {
+  padding-left: 16px;
 }
 
 .code code {

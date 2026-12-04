@@ -252,3 +252,55 @@ test("with no caption, the toolbar holds only the status and Copy", async () => 
   const toolbar = copy.element().parentElement;
   expect(toolbar?.children).toHaveLength(2);
 });
+
+test("line numbers show unless the block is told to hide them", async () => {
+  const block = await renderBlock({ code: "a\nb", language: "text" });
+
+  expect(block.region.querySelector('[aria-hidden="true"]')).not.toBeNull();
+  expect(block.numbers()).toEqual(["1", "2"]);
+});
+
+test("with line numbers hidden, there is no gutter and the text is exactly the input", async () => {
+  const block = await renderBlock({ language: "text", lineNumbers: false });
+
+  expect(block.region.querySelector('[aria-hidden="true"]')).toBeNull();
+  expect(block.numbers()).toEqual([]);
+  expect(block.region.textContent).toBe(PYTHON);
+  expect(block.code()).toBe(PYTHON);
+});
+
+test("with line numbers hidden, Copy copies a one-line value exactly", async () => {
+  const address = "https://durables.dev/mcp";
+  const writeText = vi
+    .spyOn(navigator.clipboard, "writeText")
+    .mockResolvedValue(undefined);
+  const block = await renderBlock({
+    code: address,
+    label: "server address",
+    lineNumbers: false,
+  });
+
+  await block.screen
+    .getByRole("button", { name: "Copy server address" })
+    .click();
+
+  await expect
+    .element(block.screen.getByRole("status"))
+    .toHaveTextContent("Copied");
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(address);
+  expect(block.code()).toBe(address);
+});
+
+test("with line numbers hidden, the code does not touch the block's edge", async () => {
+  const block = await renderBlock({
+    code: "https://durables.dev/mcp",
+    lineNumbers: false,
+  });
+
+  const code = block.region.querySelector("code");
+  const range = document.createRange();
+  range.selectNodeContents(code ?? block.region);
+  expect(range.getBoundingClientRect().left).toBeGreaterThan(
+    block.region.getBoundingClientRect().left,
+  );
+});
