@@ -48,7 +48,7 @@ const catalog = () => JSON.parse(readPublic(catalogPath)) as Catalog;
 test("the catalog parses as JSON, with a specVersion and one entry", () => {
   const parsed = catalog();
 
-  expect(parsed.specVersion).toBe("1.0");
+  expect(parsed.specVersion).toBe("0.9");
   expect(parsed.entries).toHaveLength(1);
 });
 
@@ -56,7 +56,7 @@ test("its one entry points to the Server Card at the server's address", () => {
   const [entry] = catalog().entries;
 
   expect(entry).toEqual({
-    identifier: "urn:air:durables.dev:mcp:durables",
+    identifier: "urn:air:durables.dev:durables:mcp",
     type: "application/mcp-server-card+json",
     url: "https://durables.dev/mcp/server-card",
   });
