@@ -50,7 +50,7 @@ The rules for working in `api/`: the Hono API on Cloudflare Workers, with D1 and
 - **Paths** are resource-style: plural nouns, kebab-case, nested by ownership. For example, `/api/activities/:handle/:name/versions/:version`.
 - **Two routes sit outside `/api`.** `run_worker_first` in `wrangler.toml` lists both beside `/api/*`, and `infrastructure/` reads that list.
   - `/sitemap.xml`, in `src/sitemap/`, because crawlers look for it at the root. It is a route on the API app.
-  - `/mcp`, the MCP server for coding agents. The Worker sends it to its own Hono app, not the API app: request ID, `secureHeaders()`, the read limits and its own storage, with no origin check and no session or cookie auth. It is not part of `AppType`. Its tools only read (DUR-122).
+  - `/mcp`, the MCP server for coding agents. The Worker sends it to its own Hono app, not the API app: request ID, `secureHeaders()`, the read limits and its own storage, with no origin check and no session or cookie auth. It is not part of `AppType`. Its tools only read (DUR-122). The same app answers `GET /mcp/server-card` with the server's MCP Server Card (ADR 0016), and `run_worker_first` lists that path too.
 - **No API versioning:** no `/v1` prefix and no version header.
 - **No envelope.** A successful response returns the resource or list directly.
 - **Pagination is cursor-based.** A list response carries an opaque `nextCursor`, and the client sends it back for the next page. There is no offset pagination.
