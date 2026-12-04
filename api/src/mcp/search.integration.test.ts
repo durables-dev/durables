@@ -4,9 +4,9 @@ import {
   ListToolsResultSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { connectingAddressHeader, readLimitedType } from "../http/read-limit";
-import { freshAddress } from "../http/read-limit-testing";
+import { freshAddress, waitForRoomInWindow } from "../http/read-limit-testing";
 import { sdks, type Sdk } from "../sdks/sdk-list";
 import {
   seedAccount,
@@ -604,6 +604,8 @@ describe("the cap on results", () => {
 });
 
 describe("the browse read limit on search", () => {
+  beforeEach(waitForRoomInWindow);
+
   /** A stand-in for the browse limit binding that refuses every call, recording each key. */
   const refusingLimit = () => {
     const keys: string[] = [];

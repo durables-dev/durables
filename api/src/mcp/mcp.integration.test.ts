@@ -8,9 +8,9 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker-provider.js";
 import { env, exports } from "cloudflare:workers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { connectingAddressHeader, fallbackClientKey } from "../http/read-limit";
-import { freshAddress } from "../http/read-limit-testing";
+import { freshAddress, waitForRoomInWindow } from "../http/read-limit-testing";
 import {
   buildAnswer,
   readOnlyAnnotations,
@@ -500,6 +500,8 @@ describe("the size of a POST body to /mcp", () => {
 });
 
 describe("the read limit in a tool", () => {
+  beforeEach(waitForRoomInWindow);
+
   // No tool exists yet, so a tool that only calls the helper stands in for one.
   const limitedBy =
     (limitOf: (versionLimit: RateLimit) => RateLimit): ToolRegistration =>
