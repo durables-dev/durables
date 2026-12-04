@@ -19,12 +19,13 @@ type = "Text"
 globs = ["**/*.svg"]
 fallthrough = true
 
-# The website's build, served by this Worker. API routes run first.
+# The website's build, served by this Worker. The API, the sitemap, the MCP server and its Server
+# Card run first.
 [assets]
 directory = "../web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/sitemap.xml"]
+run_worker_first = ["/api/*", "/sitemap.xml", "/mcp", "/mcp/server-card"]
 
 [[d1_databases]]
 binding = "DB"
@@ -36,8 +37,10 @@ migrations_dir = "migrations"
 binding = "DOCUMENTS"
 bucket_name = "durables-documents"
 
-# Rate limits applied by the API on publishing and the detection preview (docs/adr/0006).
-# infrastructure/ reads these at synth, so this is the only place the limits are set.
+# Rate limits applied by the API (docs/adr/0006): publishing and the detection preview, keyed by
+# publisher, and the read limits, keyed by client (src/http/read-limit.ts). Browse, search and the
+# listing read share BROWSE_LIMIT; version reads use VERSION_LIMIT. infrastructure/ reads these at
+# synth, so this is the only place the limits are set. It reads only this [[unsafe.bindings]] form.
 [[unsafe.bindings]]
 name = "PUBLISH_LIMIT"
 type = "ratelimit"
@@ -49,6 +52,18 @@ name = "PREVIEW_LIMIT"
 type = "ratelimit"
 namespace_id = "1002"
 simple = { limit = 60, period = 60 }
+
+[[unsafe.bindings]]
+name = "BROWSE_LIMIT"
+type = "ratelimit"
+namespace_id = "1003"
+simple = { limit = 120, period = 60 }
+
+[[unsafe.bindings]]
+name = "VERSION_LIMIT"
+type = "ratelimit"
+namespace_id = "1004"
+simple = { limit = 30, period = 60 }
 
 # Sign-in configuration (docs/adr/0007). These are local placeholders only, so the names are
 # typed and the Worker runs locally. They are not real credentials and sign no real session.

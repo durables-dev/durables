@@ -15,7 +15,7 @@ The rules for working in `e2e/`: the Playwright flow tests that drive the real s
 ## Tooling is the style guide
 
 - The shared tooling applies: Prettier, typescript-eslint, TypeScript 6 with `@tsconfig/strictest`. `npm run format:check`, `npm run lint` and `npm run typecheck` must pass. `no-floating-promises` is the rule that matters most here: an un-awaited assertion passes silently.
-- Playwright 1.64, pinned with `@playwright/test`; the browser build is installed by the dev container to match it.
+- Playwright 1.64, pinned with `@playwright/test`; the browser build is installed by the dev container, or by the setup line below, to match it.
 
 ## Where things go
 
@@ -56,6 +56,7 @@ The rules for working in `e2e/`: the Playwright flow tests that drive the real s
 ## Test levels
 
 - **Commands:** `npm run e2e` at the root, or `npm test` in `e2e`. `npx playwright test --grep @journey` runs the journeys alone. `npx playwright show-report` opens the last report after a failure.
+- Outside the dev container (a dispatched specialist always is), run the setup that `.devcontainer/post-create.sh` would have run, before any test or lint: `npm exec --workspace e2e -- playwright install chromium`, `npm run get --workspace infrastructure`, `npm run build:types --workspace api`. A missing browser, `.gen/` or API types is a setup step to run, not a failure to report.
 - Before handing back, run `npm run format:check`, `npm run lint`, `npm run typecheck` and `npm run e2e`.
 - **Deliberately not tested here:** anything a component test in `web` or an integration test in `api` can prove; browsers other than Chromium; visual appearance; the deployed site.
 - **Owed by `web`:** the accessibility rules in its conventions, and an `h1` on every page, which is how a test knows it arrived.

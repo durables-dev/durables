@@ -38,15 +38,19 @@ The rules for working in `api/`: the Hono API on Cloudflare Workers, with D1 and
 - Bindings are typed by the generated `CloudflareBindings`. Per-request values set by middleware are typed through the `Variables` generic.
 - API 404s are handled by `app.notFound` on the top-level app. It does not fire on sub-apps.
 - `secureHeaders()` runs on every API response. Page headers are `web`'s job (`web/public/_headers`), because pages never pass through the Worker.
-- **Every non-GET request must come from our origin.** A middleware rejects any request whose `Sec-Fetch-Site` header is not `same-origin` (or `none` for a direct navigation) with 403, before any handler runs.
+- **Every non-GET request must come from our origin.** A middleware rejects any request whose `Sec-Fetch-Site` header is not `same-origin` (or `none` for a direct navigation) with 403, before any handler runs. The MCP app at `/mcp` (below) never passes through this middleware: it is a separate app that changes nothing and carries no session, so the rule holds without an exception.
 - **The session** is a signed, `HttpOnly`, `Secure`, `SameSite=Lax` cookie with the `__Host-` prefix, set through Hono's cookie helper. Reading the session for an anonymous visitor returns 200 with no user; 401 is only for endpoints that require one.
-- Publishing and the detection preview run behind `bodyLimit`, with the limit a named constant in one place. Publishing and the preview are also rate-limited through the `PUBLISH_LIMIT` and `PREVIEW_LIMIT` bindings (ADR 0006): the handler calls `limit({ key })` and answers 429 Problem Details when refused. The key is the session for publishing and the client IP (`cf-connecting-ip`) for the preview. The limits live in `wrangler.toml`, which `infrastructure/` reads.
-- Caching is the API's job (ADR 0006). Version endpoints return only immutable fields, are stored through Hono's `cache` middleware and carry `Cache-Control: public, max-age=31536000, immutable`. Listing endpoints carry the mutable fields and `Cache-Control: public, max-age=0, s-maxage=60`: the edge caches briefly, the browser always revalidates. No version endpoint includes a mutable field. Search and browse responses, the session endpoint and every mutation response are `no-store`: search reads the D1 index on every request, so a changed description shows in results right away.
+- Publishing and the detection preview run behind `bodyLimit`, with the limit a named constant in one place. Publishing and the preview are also rate-limited through the `PUBLISH_LIMIT` and `PREVIEW_LIMIT` bindings (ADR 0006): the handler calls `limit({ key })` and answers 429 Problem Details when refused. The key for both is the signed-in publisher's provider identity (`publisherLimitKey`), so each publisher has their own limit whatever their IP.
+- Reads are rate-limited too (ADR 0006): browse, search and the listing read share the `BROWSE_LIMIT` binding, and version reads use `VERSION_LIMIT`. A route applies one with `limitRead` (`src/http/read-limit.ts`) in middleware that runs before the database and the cache, so a cached version read still counts and a refusal carries no cache header. The key is the publisher identity for a signed-in reader, otherwise the connecting address (`CF-Connecting-IP`, with IPv6 grouped by its /64), otherwise one shared fallback key. A refusal is the `read-limited` 429 Problem Details with `Retry-After`.
+- Every limit lives in `wrangler.toml`, which `infrastructure/` reads.
+- Caching is the API's job (ADR 0006). Version endpoints return only immutable fields, are stored through Hono's `cache` middleware and carry `Cache-Control: public, max-age=31536000, immutable`. Listing endpoints carry the mutable fields and `Cache-Control: public, max-age=0, s-maxage=60`, but are never stored through the Cache API, so every listing read reaches D1 and the browser always revalidates. No version endpoint includes a mutable field. Search and browse responses, the session endpoint and every mutation response are `no-store`: search reads the D1 index on every request, so a changed description shows in results right away.
 
 ## API surface
 
 - **Paths** are resource-style: plural nouns, kebab-case, nested by ownership. For example, `/api/activities/:handle/:name/versions/:version`.
-- **One route sits outside `/api`:** `/sitemap.xml`, in `src/sitemap/`, because crawlers look for it at the root. `run_worker_first` in `wrangler.toml` lists it beside `/api/*`, and `infrastructure/` reads that list.
+- **Two routes sit outside `/api`.** `run_worker_first` in `wrangler.toml` lists both beside `/api/*`, and `infrastructure/` reads that list.
+  - `/sitemap.xml`, in `src/sitemap/`, because crawlers look for it at the root. It is a route on the API app.
+  - `/mcp`, the MCP server for coding agents. The Worker sends it to its own Hono app, not the API app: request ID, `secureHeaders()`, the read limits and its own storage, with no origin check and no session or cookie auth. It is not part of `AppType`. Its tools only read (DUR-122). The same app answers `GET /mcp/server-card` with the server's MCP Server Card (ADR 0016), and `run_worker_first` lists that path too.
 - **No API versioning:** no `/v1` prefix and no version header.
 - **No envelope.** A successful response returns the resource or list directly.
 - **Pagination is cursor-based.** A list response carries an opaque `nextCursor`, and the client sends it back for the next page. There is no offset pagination.
@@ -127,6 +131,8 @@ The rules for working in `api/`: the Hono API on Cloudflare Workers, with D1 and
   - `drizzle-orm` and `drizzle-kit`
   - `@hono/oauth-providers`. Its GitLab flow is hand-written alongside it, because the package has none.
   - `wrangler`
+  - `@modelcontextprotocol/sdk`, for the MCP app only: its server and its web-standard streamable HTTP transport (`WebStandardStreamableHTTPServerTransport`), stateless. Never its Node transports. Its default Ajv validator generates code at runtime, which Workers forbid, so it is replaced with the SDK's `cfworker-provider`.
+  - `@cfworker/json-schema`, the validator `cfworker-provider` uses.
   - `vitest`, `@cloudflare/vitest-plugin` and `@msw/cloudflare`
 - Adding any other package is an architect decision. Stop and raise it as a question; do not add it.
 - Build, lint and test tooling is the architect's and is outside this list.
@@ -144,7 +150,9 @@ The rules for working in `api/`: the Hono API on Cloudflare Workers, with D1 and
   - They run the Worker `wrangler.toml` names, which is `src/dev.ts`.
   - Only the outside world is faked: the OAuth providers' endpoints are mocked with MSW (`@msw/cloudflare`).
   - D1, R2 and internal modules are always real.
+  - A test that calls a rate-limited route sends its own client address with `freshAddress()` from `src/http/read-limit-testing.ts`. A test about the limit itself uses the real binding. A test about what happens after a refusal may use a stand-in limiter. A test that fills a budget on the real binding starts with `beforeEach(waitForRoomInWindow)` from the same file. The local limiter's windows follow the clock minute, so a budget filled across a minute boundary refills partway through.
 - **Commands:**
+  - Outside the dev container (a dispatched specialist always is), run the setup that `.devcontainer/post-create.sh` would have run, before any test or lint: `npm exec --workspace e2e -- playwright install chromium`, `npm run get --workspace infrastructure`, `npm run build:types --workspace api`. A missing browser, `.gen/` or API types is a setup step to run, not a failure to report.
   - `npm test` in `api` runs both levels.
   - `npm run test:unit` and `npm run test:integration` run one level alone.
   - The root `npm test` runs every surface.

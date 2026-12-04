@@ -1,0 +1,18 @@
+/* No colour of its own: it reads in the text colour of whatever holds it, the code panel's
+   or the page's. */
+.status {
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+.button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}

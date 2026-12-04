@@ -16,7 +16,6 @@ const seedActivity = async (versions: { version: string; at: string }[]) => {
       version,
       title: "Charge card",
       sdk: "Python",
-      integrations: ["Stripe"],
       publishedAt: new Date(at),
     });
   }
@@ -46,6 +45,13 @@ test("lists the site's pages on the request's origin, and not the contribute flo
     expect(body).toContain(`<url><loc>https://durables.dev${path}</loc></url>`);
   }
   expect(body).not.toContain("/contribute");
+});
+
+test("lists the agents page among the site's pages", async () => {
+  const body = await (await fetchSitemap()).text();
+
+  expect(body).toContain("<url><loc>https://durables.dev/agents</loc></url>");
+  expect(body.split("<loc>https://durables.dev/agents</loc>")).toHaveLength(2);
 });
 
 test("lists each listing once, at its highest version number, dated by that version", async () => {

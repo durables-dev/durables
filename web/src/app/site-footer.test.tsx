@@ -96,7 +96,7 @@ test("takes the year from the clock when it renders", async () => {
     .toHaveTextContent(/^© 2031 Durables/);
 });
 
-test("links to Terms, Privacy, Security and the durables-dev organization on GitHub, in that order", async () => {
+test("links to Terms, Privacy, Security, For Agents and the durables-dev organization on GitHub, in that order", async () => {
   const screen = await renderFooter();
 
   const links = screen
@@ -112,6 +112,7 @@ test("links to Terms, Privacy, Security and the durables-dev organization on Git
     ["Terms", "/terms"],
     ["Privacy", "/privacy"],
     ["Security", "/security"],
+    ["For Agents", "/agents"],
     ["Durables on GitHub", "https://github.com/durables-dev"],
   ]);
 });
@@ -168,13 +169,126 @@ describe.each([
   });
 });
 
+function forAgentsLink(screen: Awaited<ReturnType<typeof openAt>>) {
+  return screen
+    .getByRole("navigation", { name: "Footer" })
+    .getByRole("link", { name: "For Agents", exact: true });
+}
+
+describe.each([
+  { from: "the home page", path: "/" },
+  { from: "the Terms page", path: "/terms" },
+  { from: "the Privacy page", path: "/privacy" },
+  { from: "the Security page", path: "/security" },
+  { from: "the Sign in page", path: "/sign-in" },
+  { from: "an address no page answers", path: "/no-such-page" },
+])("the For Agents link, on $from", ({ path }) => {
+  test("takes a visitor to the agents page", async () => {
+    const screen = await openAt(path);
+
+    await forAgentsLink(screen).click();
+
+    await expect
+      .element(
+        screen.getByRole("main").getByRole("heading", {
+          level: 1,
+          name: "Durables for coding agents",
+        }),
+      )
+      .toBeVisible();
+    await expect.element(screen.getByRole("contentinfo")).toBeInTheDocument();
+  });
+
+  test("is not marked as the current page, and is muted like its neighbours", async () => {
+    const screen = await openAt(path);
+
+    const link = forAgentsLink(screen);
+    await expect.element(link).toBeVisible();
+    await expect.element(link).not.toHaveAttribute("aria-current");
+    expect(getComputedStyle(link.element()).color).toBe(
+      tokenColor("--fg-muted"),
+    );
+  });
+});
+
+describe.each([
+  { scheme: "dark", text: "#FFFBF5" },
+  { scheme: "light", text: "#0B0806" },
+] as const)("on /agents under a $scheme colour scheme", ({ scheme, text }) => {
+  test(`marks For Agents as the current page, in the main text colour, ${text}`, async () => {
+    await emulateColorScheme(scheme);
+    const screen = await openAt("/agents");
+
+    const link = forAgentsLink(screen);
+    await expect.element(link).toBeVisible();
+    await expect.element(link).toHaveAttribute("aria-current", "page");
+    const color = getComputedStyle(link.element()).color;
+    expect(color).toBe(tokenColor("--fg"));
+    expect(color).toBe(hexColor(text));
+    expect(color).not.toBe(tokenColor("--fg-muted"));
+  });
+
+  test("marks no other footer link as current, and leaves them muted", async () => {
+    await emulateColorScheme(scheme);
+    const screen = await openAt("/agents");
+
+    await expect.element(forAgentsLink(screen)).toBeVisible();
+    const footer = screen.getByRole("contentinfo");
+    const others = footer
+      .getByRole("link")
+      .elements()
+      .filter((link) => link.textContent !== "For Agents");
+    expect(others).toHaveLength(5);
+    for (const link of others) {
+      expect(link.getAttribute("aria-current")).toBeNull();
+      expect(getComputedStyle(link).color).toBe(tokenColor("--fg-muted"));
+    }
+  });
+});
+
+test("the For Agents link sits after Security and before the GitHub mark", async () => {
+  await page.viewport(1280, 800);
+  const screen = await renderFooter();
+
+  const nav = screen.getByRole("navigation", { name: "Footer" });
+  const left = (name: string) =>
+    nav
+      .getByRole("link", { name, exact: true })
+      .element()
+      .getBoundingClientRect().left;
+  await expect
+    .element(nav.getByRole("link", { name: "For Agents", exact: true }))
+    .toBeVisible();
+  expect(left("Security")).toBeLessThan(left("For Agents"));
+  expect(left("For Agents")).toBeLessThan(left("Durables on GitHub"));
+});
+
+test.each(["/contribute", "/contribute/code"])(
+  "the Contribute page at %s has no footer, so no For Agents link",
+  async (path) => {
+    const screen = await openAt(path);
+
+    await expect
+      .element(screen.getByRole("heading", { level: 1, name: "New activity" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("contentinfo"))
+      .not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "For Agents" }).elements(),
+    ).toHaveLength(0);
+  },
+);
+
 test("has no About or Contact link, no disclaimer and no official wording", async () => {
   const screen = await renderFooter();
 
   const footer = screen.getByRole("contentinfo");
   await expect.element(footer).toBeVisible();
   const text = footer.element().textContent;
-  expect(text).toBe(`© ${year()} Durables${credit}TermsPrivacySecurity`);
+  expect(text).toBe(
+    `© ${year()} Durables${credit}TermsPrivacySecurityFor Agents`,
+  );
   expect(text).not.toMatch(/about|contact|disclaim|official|affiliat/i);
   // The GitHub mark is the only picture.
   expect(footer.element().querySelectorAll("img, svg, picture")).toHaveLength(
@@ -253,6 +367,7 @@ test("each link takes keyboard focus in order and shows a visible focus ring", a
     "Terms",
     "Privacy",
     "Security",
+    "For Agents",
     "Durables on GitHub",
   ]) {
     await userEvent.tab();
