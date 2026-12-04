@@ -3,7 +3,7 @@ import {
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { connectingAddressHeader, readLimitedType } from "../http/read-limit";
 import { createProductionApp } from "../index";
 import { seedAccount } from "../storage/seed";
@@ -13,7 +13,7 @@ import {
   type VersionDocument,
 } from "../storage/storage";
 import type { VersionResponse } from "./responses";
-import { freshAddress } from "../http/read-limit-testing";
+import { freshAddress, waitForRoomInWindow } from "../http/read-limit-testing";
 
 // The version read limit (ADR 0006): 30 reads a minute per client, checked before the cache, so
 // a cached version still counts. Requests go to the production app with an execution context
@@ -170,6 +170,8 @@ afterEach(() => {
 });
 
 describe("the version read limit", () => {
+  beforeEach(waitForRoomInWindow);
+
   test("a read under the limit answers the version with the long-cache header", async () => {
     const address = await publish();
 
@@ -215,6 +217,8 @@ describe("the version read limit", () => {
 });
 
 describe("the version read limit and the cache", () => {
+  beforeEach(waitForRoomInWindow);
+
   test("a client under the limit gets a cached version with its existing headers", async () => {
     const { address, first } = await cachedOnly();
     const firstBody = await first.text();

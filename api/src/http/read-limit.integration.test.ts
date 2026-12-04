@@ -1,12 +1,12 @@
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { createApp } from "../index";
 import {
   connectingAddressHeader,
   limitRead,
   readLimitedType,
 } from "./read-limit";
-import { freshAddress } from "./read-limit-testing";
+import { freshAddress, waitForRoomInWindow } from "./read-limit-testing";
 
 // The read limits against the real local rate-limit bindings wrangler.toml declares. No route
 // applies them yet, so a bare app around the API foundation stands in for the read routes.
@@ -64,6 +64,8 @@ const readMany = async (
 };
 
 describe("the browse read limit", () => {
+  beforeEach(waitForRoomInWindow);
+
   test("allows 120 reads a minute from one address and refuses the 121st", async () => {
     const address = freshAddress();
     await readMany("/browse", 120, () => ({
@@ -93,6 +95,8 @@ describe("the browse read limit", () => {
 });
 
 describe("the version read limit", () => {
+  beforeEach(waitForRoomInWindow);
+
   test("allows 30 reads a minute from one address and refuses the 31st", async () => {
     const address = freshAddress();
     await readMany("/version", 30, () => ({
