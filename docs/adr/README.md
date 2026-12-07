@@ -12,7 +12,7 @@ Decisions that shape how Durables is built. Each record states the decision, why
 | [0006](0006-caching-and-rate-limits.md)                  | Versions are cached at the edge for good; publishing, the preview and reads are rate-limited; training crawlers are blocked              |
 | [0007](0007-sign-in-and-accounts.md)                     | Sign in through GitHub, GitLab, Google or Microsoft for identity only; tokens are never stored; handles are permanent                    |
 | [0008](0008-detection-and-checks.md)                     | Detection is regex-based; checks run through a pluggable pipeline with an AI tier reserved                                               |
-| [0009](0009-analytics-and-privacy.md)                    | Cloudflare Web Analytics with no cookies; the smallest possible data footprint                                                           |
+| [0009](0009-analytics-and-privacy.md)                    | Cloudflare Web Analytics with no cookies; the smallest possible data footprint. Analytics superseded by 0017                             |
 | [0010](0010-surfaces-and-stacks.md)                      | Four surfaces, `web`, `api`, `infrastructure` and `e2e`, and the stack for each                                                          |
 | [0011](0011-development-container.md)                    | Develop and test in one dev container; running natively is not supported                                                                 |
 | [0012](0012-work-on-main.md)                             | Work on `main` now the site is live; `mvp` and `p-o-c` are deleted                                                                       |
@@ -20,5 +20,6 @@ Decisions that shape how Durables is built. Each record states the decision, why
 | [0014](0014-release-branches.md)                         | Work collects on a `release/<date>` branch; one release pull request into `main` deploys it                                              |
 | [0015](0015-removal-deprecation-and-account-deletion.md) | Removal records who removed a listing; deprecation and the description are per version; account deletion has a 30-day grace period       |
 | [0016](0016-mcp-server.md)                               | An MCP server at `/mcp` gives coding agents two read-only tools; publisher text is fenced as content; tools share the site's read limits |
+| [0017](0017-google-analytics-with-consent.md)            | Google Analytics replaces Cloudflare's, behind our own consent bar in basic consent mode; nothing is sent before the visitor accepts     |
 
 Records are numbered in the order they were written and never renumbered. A superseded record stays in place with a note pointing to its replacement.

@@ -31,6 +31,7 @@ The rules for working in `e2e/`: the Playwright flow tests that drive the real s
 - **Journeys and small tests.** One test per Definition-of-done outcome walks the whole flow and is tagged `@journey`; everything else is a small test that creates its state through the API with the `request` fixture and tests one thing.
 - **Data is created per test, with unique names.** Handles derive from the worker index, activity names from `testInfo.testId`. Nothing is cleaned up; the local stores are disposable.
 - **Sign-in is per worker.** A worker-scoped fixture signs in once through the fake provider's page with a unique identity, saves the browser state, and every test in that worker reuses it. Tests that need an anonymous visitor opt out with an empty `storageState`.
+- **An analytics choice is already stored.** A fixture in `fixtures.ts` starts every test with a choice in the browser's storage, so the consent bar doesn't cover the page (ADR 0017). The bar's own tests opt out and start with none. e2e runs on localhost, so nothing reaches Google either way.
 - **Locators** are `getByRole` first, then `getByLabel` and `getByText`, chained or filtered until unique. A missing accessible name is fixed in `web`, not worked around.
 - **Assertions** are the auto-retrying `expect(locator)` matchers, awaited. No `waitForTimeout`.
 - **Accessibility:** every page a test lands on gets `await expectAccessible()`, which asserts no WCAG 2.1 A/AA violations and attaches axe's results to the report.
