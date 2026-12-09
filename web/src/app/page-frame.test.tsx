@@ -55,3 +55,33 @@ test("leaves out the footer and keeps the header when the page opts out", async 
   await expect.element(screen.getByRole("contentinfo")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Terms" }).elements()).toEqual([]);
 });
+
+test("with no choice stored, draws the cookie bar last, after the footer", async () => {
+  const screen = await renderFrame(
+    <PageFrame>
+      <h1>Page content</h1>
+    </PageFrame>,
+  );
+
+  const bar = screen.getByRole("region", { name: "Analytics cookies" });
+  await expect.element(bar).toBeVisible();
+  expect(
+    follows(screen.getByRole("contentinfo").element(), bar.element()),
+  ).toBe(true);
+  expect(bar.element().parentElement?.lastElementChild).toBe(bar.element());
+});
+
+test("leaves out the cookie bar when the page opts out", async () => {
+  const screen = await renderFrame(
+    <PageFrame cookieBar={false}>
+      <h1>Privacy</h1>
+    </PageFrame>,
+  );
+
+  await expect
+    .element(screen.getByRole("heading", { name: "Privacy" }))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("region", { name: "Analytics cookies" }))
+    .not.toBeInTheDocument();
+});

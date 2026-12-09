@@ -245,7 +245,7 @@ test("Try again while the limit still holds shows the message again with a fresh
   expect(reads).toEqual([listingUrl]);
   tick(1);
   await expect
-    .element(screen.getByRole("button"))
+    .element(screen.getByRole("main").getByRole("button"))
     .toHaveTextContent(/^Try again in 59 seconds$/);
 });
 

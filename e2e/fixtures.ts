@@ -81,7 +81,16 @@ export interface SeededAccount {
   handle: string;
 }
 
+/** A choice a visitor can make on the analytics cookie bar (web: src/lib/analytics/choice.ts). */
+export type AnalyticsChoice = "accepted" | "declined";
+
 interface Fixtures {
+  /**
+   * The analytics choice already stored when a test starts, so the cookie bar doesn't cover
+   * the page. Declined by default. The cookie bar's own tests set it to null and start with
+   * none. It holds whatever storageState a test uses, an empty one included.
+   */
+  analyticsChoice: AnalyticsChoice | null;
   /**
    * Asserts the current page has no WCAG 2.1 A/AA violations. Called on every page a test
    * lands on. It checks the test's page unless given another, such as a second tab.
@@ -231,6 +240,9 @@ const accountPath = "/api/account";
 // The API accepts writes only from its own pages, which the browser marks this way.
 const sameOrigin = { "Sec-Fetch-Site": "same-origin" };
 
+/** Where the site keeps the visitor's analytics choice (web: src/lib/analytics/choice.ts, analyticsChoiceStorageKey). */
+export const analyticsChoiceStorageKey = "durables.analytics.choice";
+
 /** The Problem Details type of the read-limit answer (api: http/read-limit.ts, readLimitedType). */
 export const readLimitedType = "https://durables.dev/problems/read-limited";
 
@@ -350,6 +362,28 @@ function sqlChips(chips: readonly string[]): string {
 }
 
 export const test = base.extend<Fixtures, WorkerFixtures>({
+  analyticsChoice: ["declined", { option: true }],
+
+  // Every page in the test's browser context starts with the analytics choice stored, unless
+  // the test has stored one of its own. A test that makes a choice keeps it.
+  context: async ({ context, analyticsChoice }, use) => {
+    if (analyticsChoice !== null) {
+      await context.addInitScript(
+        ([key, choice]) => {
+          try {
+            if (window.localStorage.getItem(key) === null) {
+              window.localStorage.setItem(key, choice);
+            }
+          } catch {
+            // A page with no storage of its own, such as about:blank.
+          }
+        },
+        [analyticsChoiceStorageKey, analyticsChoice] as const,
+      );
+    }
+    await use(context);
+  },
+
   expectAccessible: async ({ page }, use, testInfo) => {
     await use(async (target = page) => {
       const results = await new AxeBuilder({ page: target })

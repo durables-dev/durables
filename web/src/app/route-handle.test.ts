@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   pageViewTitle,
   showsContribute,
+  showsCookieBar,
   showsFooter,
   showsSignIn,
 } from "./route-handle";
@@ -55,6 +56,25 @@ test("the Sign in link opts out independently of the Contribute button and foote
   );
   expect(showsContribute([{ handle: { signIn: false } }])).toBe(true);
   expect(showsFooter([{ handle: { signIn: false } }])).toBe(true);
+});
+
+test("may draw the cookie bar when no route sets a handle", () => {
+  expect(showsCookieBar([{ handle: undefined }, { handle: {} }])).toBe(true);
+});
+
+test("leaves out the cookie bar when any matched route opts out", () => {
+  expect(
+    showsCookieBar([{ handle: undefined }, { handle: { cookieBar: false } }]),
+  ).toBe(false);
+});
+
+test("the cookie bar opts out independently of the footer, Contribute and Sign in", () => {
+  expect(
+    showsCookieBar([
+      { handle: { footer: false, contribute: false, signIn: false } },
+    ]),
+  ).toBe(true);
+  expect(showsFooter([{ handle: { cookieBar: false } }])).toBe(true);
 });
 
 test("a view sends the deepest matched route's fixed title", () => {

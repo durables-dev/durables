@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, publisherInitials, test } from "../fixtures";
+import {
+  analyticsChoiceStorageKey,
+  expect,
+  publisherInitials,
+  test,
+} from "../fixtures";
 
 const marks = {
   light: "/durables-mark-on-cream.svg",
@@ -427,3 +432,248 @@ test(
     });
   },
 );
+
+test.describe("the analytics cookie bar, on a first visit", () => {
+  // These tests start with no analytics choice stored, so the bar shows.
+  test.use({
+    analyticsChoice: null,
+    storageState: { cookies: [], origins: [] },
+  });
+
+  const homeHeading = "Temporal activities, ready to use.";
+  const wording =
+    "We use Google Analytics cookies if you accept. You can change this on the Privacy page.";
+
+  function cookieBar(page: Page) {
+    return page.getByRole("region", { name: "Analytics cookies" });
+  }
+
+  function storedChoice(page: Page) {
+    return page.evaluate(
+      (key) => window.localStorage.getItem(key),
+      analyticsChoiceStorageKey,
+    );
+  }
+
+  async function openHome(page: Page) {
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { level: 1, name: homeHeading }),
+    ).toBeVisible();
+  }
+
+  for (const scheme of ["dark", "light"] as const) {
+    test(`on the home page under a ${scheme} colour scheme, the bar shows its wording and buttons without taking focus, and the page passes the accessibility scan`, async ({
+      page,
+      expectAccessible,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await openHome(page);
+
+      const bar = cookieBar(page);
+      await expect(bar).toBeVisible();
+      await expect(bar).toHaveText(new RegExp(`^${wording}`));
+      await expect(
+        bar.getByRole("link", { name: "Privacy page" }),
+      ).toHaveAttribute("href", "/privacy");
+      await expect(bar.getByRole("button")).toHaveText(["Decline", "Accept"]);
+      expect(
+        await page.evaluate(() => document.activeElement === document.body),
+      ).toBe(true);
+      await expectAccessible();
+    });
+  }
+
+  test("the bar does not show on the Privacy page", async ({
+    page,
+    expectAccessible,
+  }) => {
+    await page.goto("/privacy");
+
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("heading", { level: 1, name: "Privacy" }),
+    ).toBeVisible();
+    await expect(cookieBar(page)).toHaveCount(0);
+    expect(await storedChoice(page)).toBeNull();
+    await expectAccessible();
+  });
+
+  test("Accept closes the bar and stores accepted, with no message, and the bar stays closed on other pages and later visits", async ({
+    page,
+  }) => {
+    await openHome(page);
+
+    await cookieBar(page).getByRole("button", { name: "Accept" }).click();
+
+    await expect(cookieBar(page)).toHaveCount(0);
+    expect(await storedChoice(page)).toBe("accepted");
+    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    await page.goto("/terms");
+    await expect(
+      page.getByRole("main").getByRole("heading", { level: 1, name: "Terms" }),
+    ).toBeVisible();
+    await expect(cookieBar(page)).toHaveCount(0);
+
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { level: 1, name: homeHeading }),
+    ).toBeVisible();
+    await expect(cookieBar(page)).toHaveCount(0);
+  });
+
+  test("Decline closes the bar and stores declined, with no message and no Google cookie, and the bar stays closed on later visits", async ({
+    page,
+    context,
+  }) => {
+    await openHome(page);
+
+    await cookieBar(page).getByRole("button", { name: "Decline" }).click();
+
+    await expect(cookieBar(page)).toHaveCount(0);
+    expect(await storedChoice(page)).toBe("declined");
+    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    const cookies = await context.cookies();
+    expect(cookies.map((cookie) => cookie.name)).not.toContainEqual(
+      expect.stringMatching(/^_g/),
+    );
+
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { level: 1, name: homeHeading }),
+    ).toBeVisible();
+    await expect(cookieBar(page)).toHaveCount(0);
+  });
+
+  test("the bar shows on the not-found page", async ({
+    page,
+    expectAccessible,
+  }) => {
+    await page.goto("/no-such-page");
+
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("heading", { level: 1, name: "Page not found" }),
+    ).toBeVisible();
+    await expect(cookieBar(page)).toBeVisible();
+    await expectAccessible();
+  });
+
+  test("keyboard order: the header comes first, and the bar's link and buttons come straight after the footer's last link", async ({
+    page,
+  }) => {
+    await openHome(page);
+
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("banner").getByRole("link", { name: "Durables home" }),
+    ).toBeFocused();
+
+    const bar = cookieBar(page);
+    await page
+      .getByRole("contentinfo")
+      .getByRole("link", { name: "Durables on GitHub" })
+      .focus();
+    await page.keyboard.press("Tab");
+    await expect(bar.getByRole("link", { name: "Privacy page" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(bar.getByRole("button", { name: "Decline" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(bar.getByRole("button", { name: "Accept" })).toBeFocused();
+  });
+
+  test("the bar's Privacy page link opens the Privacy page at its top", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await openHome(page);
+    await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeGreaterThan(0);
+
+    await cookieBar(page).getByRole("link", { name: "Privacy page" }).click();
+
+    await expect(page).toHaveURL("/privacy");
+    const heading = page
+      .getByRole("main")
+      .getByRole("heading", { level: 1, name: "Privacy" });
+    await expect(heading).toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(cookieBar(page)).toHaveCount(0);
+  });
+
+  test("on the bottom of the window at phone width, the text sits above the buttons, which stay side by side at the right", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await openHome(page);
+
+    const bar = cookieBar(page);
+    const text = bar.getByText(/^We use Google Analytics cookies/);
+    const decline = bar.getByRole("button", { name: "Decline" });
+    const accept = bar.getByRole("button", { name: "Accept" });
+    await expect(accept).toBeInViewport();
+    const [barBox, textBox, declineBox, acceptBox] = await Promise.all(
+      [bar, text, decline, accept].map((locator) => locator.boundingBox()),
+    );
+    if (!barBox || !textBox || !declineBox || !acceptBox) {
+      throw new Error("The bar and its parts should all have a box");
+    }
+    expect(Math.round(barBox.y + barBox.height)).toBe(667);
+    expect(Math.round(barBox.width)).toBe(375);
+    expect(declineBox.y).toBeGreaterThanOrEqual(textBox.y + textBox.height);
+    expect(Math.round(declineBox.y)).toBe(Math.round(acceptBox.y));
+    expect(declineBox.x + declineBox.width).toBeLessThanOrEqual(acceptBox.x);
+    expect(acceptBox.x + acceptBox.width).toBeGreaterThan(
+      barBox.x + barBox.width - 40,
+    );
+  });
+});
+
+test.describe("the analytics cookie bar, on a signed-in first visit", () => {
+  test.use({ analyticsChoice: null });
+
+  test("on the contribute flow, Back and Continue scroll clear of the bar", async ({
+    page,
+    expectAccessible,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 500 });
+    await page.goto("/contribute");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Choose your handle" }),
+    ).toBeVisible();
+    const bar = page.getByRole("region", { name: "Analytics cookies" });
+    await expect(bar).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toHaveCount(0);
+
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+
+    const back = page.getByRole("button", { name: "Back" });
+    const continueButton = page.getByRole("button", { name: "Continue" });
+    await expect(back).toBeInViewport();
+    await expect(continueButton).toBeInViewport();
+    await expect
+      .poll(async () => {
+        const [barBox, backBox, continueBox] = await Promise.all([
+          bar.boundingBox(),
+          back.boundingBox(),
+          continueButton.boundingBox(),
+        ]);
+        if (!barBox || !backBox || !continueBox) return false;
+        return (
+          backBox.y + backBox.height <= barBox.y &&
+          continueBox.y + continueBox.height <= barBox.y
+        );
+      })
+      .toBe(true);
+    await expectAccessible();
+  });
+});

@@ -14,6 +14,10 @@ const restoreHandle: RouteHandle = {
   contribute: false,
   pageViewTitle: "Restore account",
 };
+const privacyHandle: RouteHandle = {
+  cookieBar: false,
+  pageViewTitle: "Privacy",
+};
 
 /** A page whose only handle entry is the fixed title its analytics view sends (ADR 0017). */
 function titled(pageViewTitle: string): RouteHandle {
@@ -88,9 +92,11 @@ export const routes: RouteObject[] = [
         handle: titled("Terms"),
       },
       {
+        // The Privacy page leaves out the analytics cookie bar. Its own choice panel takes
+        // the bar's place.
         path: "/privacy",
         lazy: () => import("@/features/legal/privacy-route"),
-        handle: titled("Privacy"),
+        handle: privacyHandle,
       },
       {
         path: "/security",

@@ -6,6 +6,8 @@ export interface RouteHandle {
   contribute?: boolean;
   /** Set to false to leave the Sign in link out of the header, as the Contribute and Sign in pages do. */
   signIn?: boolean;
+  /** Set to false to leave out the analytics cookie bar, as the Privacy page does. */
+  cookieBar?: boolean;
   /**
    * The fixed title the page's analytics view sends, never the browser tab's title, which can
    * hold a handle or a publisher-written title (ADR 0017).
@@ -37,6 +39,13 @@ export function showsContribute(
 /** Whether the header shows the Sign in link for the matched routes. Any match can opt out. */
 export function showsSignIn(matches: readonly { handle: unknown }[]): boolean {
   return !optsOut(matches, "signIn");
+}
+
+/** Whether the frame may draw the analytics cookie bar for the matched routes. Any match can opt out. */
+export function showsCookieBar(
+  matches: readonly { handle: unknown }[],
+): boolean {
+  return !optsOut(matches, "cookieBar");
 }
 
 /** The title a view sends for an address no page claims. */
