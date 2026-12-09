@@ -1,3 +1,4 @@
+import { AnalyticsChoicePanel } from "./analytics-choice-panel";
 import { LegalPage } from "./legal-page";
 
 // What Durables records about visitors and publishers (ADR 0007, ADR 0009).
@@ -77,6 +78,7 @@ export function PrivacyPage() {
       </p>
 
       <h2>Your choices</h2>
+      <AnalyticsChoicePanel />
       <p>
         You can ask to see the details Durables holds about you, to correct
         them, or to delete your account.
