@@ -9,6 +9,7 @@ const contributeHandle: RouteHandle = {
 };
 const signInHandle: RouteHandle = { signIn: false };
 const restoreHandle: RouteHandle = { signIn: false, contribute: false };
+const privacyHandle: RouteHandle = { cookieBar: false };
 
 // React Router in data mode (web/CONVENTIONS.md). Every page route is lazy, so each feature
 // is its own chunk. A route module exports Component, loader and friends by name.
@@ -70,8 +71,11 @@ export const routes: RouteObject[] = [
         lazy: () => import("@/features/legal/terms-route"),
       },
       {
+        // The Privacy page leaves out the analytics cookie bar. Its own choice panel takes
+        // the bar's place.
         path: "/privacy",
         lazy: () => import("@/features/legal/privacy-route"),
+        handle: privacyHandle,
       },
       {
         path: "/security",

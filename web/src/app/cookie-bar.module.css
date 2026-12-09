@@ -1,0 +1,70 @@
+/* Pinned to the bottom of the window, over the page. It is sticky, not fixed: it keeps its
+   own place at the end of the page, so the page leaves room for it at the bottom and the
+   footer, or the contribute flow's buttons, scroll clear of it. Flat, with only the line
+   across its top. */
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 14px 20px;
+  background: var(--bg);
+  color: var(--fg);
+  border-top: 1px solid var(--border);
+}
+
+.text {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.link {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.buttons {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.decline,
+.accept {
+  height: 44px;
+  padding: 0 20px;
+  border-radius: var(--radius-control);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.decline {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--fg);
+}
+
+.accept {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Phone width: the text above, the buttons side by side at the right. */
+@media (max-width: 640px) {
+  .bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .buttons {
+    justify-content: flex-end;
+  }
+}

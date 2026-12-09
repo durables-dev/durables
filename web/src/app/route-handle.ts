@@ -6,6 +6,8 @@ export interface RouteHandle {
   contribute?: boolean;
   /** Set to false to leave the Sign in link out of the header, as the Contribute and Sign in pages do. */
   signIn?: boolean;
+  /** Set to false to leave out the analytics cookie bar, as the Privacy page does. */
+  cookieBar?: boolean;
 }
 
 function optsOut(
@@ -32,4 +34,11 @@ export function showsContribute(
 /** Whether the header shows the Sign in link for the matched routes. Any match can opt out. */
 export function showsSignIn(matches: readonly { handle: unknown }[]): boolean {
   return !optsOut(matches, "signIn");
+}
+
+/** Whether the frame may draw the analytics cookie bar for the matched routes. Any match can opt out. */
+export function showsCookieBar(
+  matches: readonly { handle: unknown }[],
+): boolean {
+  return !optsOut(matches, "cookieBar");
 }

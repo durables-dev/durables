@@ -9,12 +9,18 @@ import {
 } from "react-router";
 import { PageFrame } from "./page-frame";
 import { RestoredNotice } from "./restored-notice";
-import { showsContribute, showsFooter, showsSignIn } from "./route-handle";
+import {
+  showsContribute,
+  showsCookieBar,
+  showsFooter,
+  showsSignIn,
+} from "./route-handle";
 import { useHeldForRestore } from "./use-held-for-restore";
 
 // Layout route module: every page renders inside the frame. A page opts out of the footer
 // slot with `handle: { footer: false }`, and out of the header's Contribute button with
-// `handle: { contribute: false }`, and out of its Sign in link with `handle: { signIn: false }`
+// `handle: { contribute: false }`, and out of its Sign in link with `handle: { signIn: false }`.
+// The Privacy page opts out of the analytics cookie bar with `handle: { cookieBar: false }`
 // (see route-handle.ts).
 //
 // While a sign-in is held for the Restore choice, every other page leads back to the Restore
@@ -30,6 +36,7 @@ export function Component() {
       footer={showsFooter(matches)}
       contribute={showsContribute(matches)}
       signIn={showsSignIn(matches)}
+      cookieBar={showsCookieBar(matches)}
     >
       <RestoredNotice />
       <Outlet />
@@ -41,6 +48,7 @@ export function Component() {
 // link home is always there.
 export function ErrorBoundary() {
   const error = useRouteError();
+  const matches = useMatches();
   const heldForRestore = useHeldForRestore();
   const heading =
     isRouteErrorResponse(error) && error.status === 404
@@ -50,7 +58,7 @@ export function ErrorBoundary() {
   if (heldForRestore) return <Navigate to={restorePromptPath} replace />;
 
   return (
-    <PageFrame>
+    <PageFrame cookieBar={showsCookieBar(matches)}>
       <PageMessage heading={heading} />
     </PageFrame>
   );
