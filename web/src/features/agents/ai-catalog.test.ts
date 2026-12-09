@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { headersFor } from "../../../test/page-headers";
 import { SERVER_ADDRESS } from "./agent-setups";
 
 // The AI Catalog at /.well-known/ai-catalog.json (ADR 0016). It is a static file in public/,
@@ -23,24 +24,6 @@ interface CatalogEntry {
 interface Catalog {
   specVersion: string;
   entries: CatalogEntry[];
-}
-
-/** The headers `_headers` sets for one exact path, as Cloudflare reads the file. */
-function headersFor(path: string): Record<string, string> {
-  const lines = readPublic("/_headers").split("\n");
-  const headers: Record<string, string> = {};
-  let inBlock = false;
-  for (const line of lines) {
-    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
-    if (!/^\s/.test(line)) {
-      inBlock = line.trim() === path;
-      continue;
-    }
-    if (!inBlock) continue;
-    const colon = line.indexOf(":");
-    headers[line.slice(0, colon).trim()] = line.slice(colon + 1).trim();
-  }
-  return headers;
 }
 
 const catalog = () => JSON.parse(readPublic(catalogPath)) as Catalog;

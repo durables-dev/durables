@@ -1,32 +1,12 @@
-import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { headersFor } from "../../test/page-headers";
 
 // The headers every page is served with, from public/_headers (ADR 0017). The CSP allows our
 // origin and the hosts Google's CSP guide lists for Google Analytics without Ads features.
 
-const headersFile = new URL("../../public/_headers", import.meta.url);
-
-/** The headers `_headers` sets for every page, as Cloudflare reads the file. */
-function pageHeaders(): Record<string, string> {
-  const lines = readFileSync(headersFile, "utf8").split("\n");
-  const headers: Record<string, string> = {};
-  let inBlock = false;
-  for (const line of lines) {
-    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
-    if (!/^\s/.test(line)) {
-      inBlock = line.trim() === "/*";
-      continue;
-    }
-    if (!inBlock) continue;
-    const colon = line.indexOf(":");
-    headers[line.slice(0, colon).trim()] = line.slice(colon + 1).trim();
-  }
-  return headers;
-}
-
 /** The page CSP's directives, each name mapped to its list of sources. */
 function policy(): Record<string, string[]> {
-  const value = pageHeaders()["Content-Security-Policy"] ?? "";
+  const value = headersFor("/*")["Content-Security-Policy"] ?? "";
   const directives: Record<string, string[]> = {};
   for (const directive of value.split(";")) {
     const [name, ...sources] = directive.trim().split(/\s+/);
@@ -111,11 +91,11 @@ test("the other directives are unchanged", () => {
 });
 
 test("Referrer-Policy is still no-referrer", () => {
-  expect(pageHeaders()["Referrer-Policy"]).toBe("no-referrer");
+  expect(headersFor("/*")["Referrer-Policy"]).toBe("no-referrer");
 });
 
 test("the other page headers are unchanged", () => {
-  expect(pageHeaders()).toMatchObject({
+  expect(headersFor("/*")).toMatchObject({
     "X-Content-Type-Options": "nosniff",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   });
