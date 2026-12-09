@@ -17,9 +17,15 @@ const icons: Record<CategoryName, string> = {
   "Workflow patterns": "M4 4h6v5H4zM14 15h6v5h-6zM7 9v4a2 2 0 0 0 2 2h5",
 };
 
+export interface CategoryTilesProps {
+  /** Called with the category's name when a tile is chosen, by click or keyboard, before
+   * its results open. */
+  onChoose: (category: CategoryName) => void;
+}
+
 // Browse by category: one tile per category on the shared list, in its order. A tile opens
 // the results for its category, with no filter turned on. Tiles show no count (DUR-2).
-export function CategoryTiles() {
+export function CategoryTiles({ onChoose }: CategoryTilesProps) {
   const headingId = useId();
 
   return (
@@ -33,6 +39,9 @@ export function CategoryTiles() {
             <Link
               to={searchAddress({ category: name })}
               className={styles["tile"]}
+              onClick={() => {
+                onChoose(name);
+              }}
             >
               <svg
                 className={styles["icon"]}

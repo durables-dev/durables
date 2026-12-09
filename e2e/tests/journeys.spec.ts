@@ -3408,3 +3408,54 @@ test.describe("reading what analytics collects", () => {
     },
   );
 });
+
+test.describe("loading no Cloudflare analytics", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test(
+    "a visitor opens the home, results and Privacy pages and none of them loads the Cloudflare beacon",
+    { tag: "@journey" },
+    async ({ page, expectAccessible }) => {
+      // Every request to Cloudflare Web Analytics' hosts: the beacon script and its collection
+      // endpoint. Each is recorded and stopped before it leaves, so the test never reaches
+      // another origin.
+      const toCloudflare: string[] = [];
+      await page.route(
+        (url) =>
+          url.hostname === "cloudflareinsights.com" ||
+          url.hostname.endsWith(".cloudflareinsights.com"),
+        async (route) => {
+          toCloudflare.push(route.request().url());
+          await route.abort();
+        },
+      );
+
+      // A script has no role, label or text, so the beacon is found by its source and its
+      // data attribute.
+      const beacon = page.locator(
+        "script[src*='cloudflareinsights.com'], script[data-cf-beacon]",
+      );
+      const main = page.getByRole("main");
+
+      const pages = [
+        { path: "/", heading: "Temporal activities, ready to use." },
+        { path: "/search", heading: "Search" },
+        { path: "/privacy", heading: "Privacy" },
+      ];
+      for (const { path, heading } of pages) {
+        await test.step(`open ${path} and find no beacon on it`, async () => {
+          await page.goto(path);
+
+          await expect(
+            main.getByRole("heading", { level: 1, name: heading }),
+          ).toBeVisible();
+          await expect(beacon).toHaveCount(0);
+          await expectAccessible();
+        });
+      }
+
+      // Nothing was asked of Cloudflare's beacon hosts on any page.
+      expect(toCloudflare).toEqual([]);
+    },
+  );
+});
