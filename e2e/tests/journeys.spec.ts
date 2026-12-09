@@ -3293,3 +3293,161 @@ test.describe("loading no Cloudflare analytics", () => {
     },
   );
 });
+
+test.describe("choosing whether to allow analytics", () => {
+  // A first visit: an anonymous visitor with no analytics choice stored, so the bar shows.
+  test.use({
+    analyticsChoice: null,
+    storageState: { cookies: [], origins: [] },
+  });
+
+  test(
+    "a visitor declines analytics on the cookie bar, sees that choice on the Privacy page, accepts there, then withdraws",
+    { tag: "@journey" },
+    async ({ page, context, expectAccessible }) => {
+      const main = page.getByRole("main");
+      const cookieBar = page.getByRole("region", { name: "Analytics cookies" });
+      // The Privacy page's choice panel: a group named by its current-choice line, holding
+      // that line, then Decline and Accept.
+      const choicePanel = main.getByRole("group", { name: /^Analytics: / });
+      const choiceLine = choicePanel.getByRole("status");
+      const choiceButtons = choicePanel.getByRole("button");
+      const pressedChoice = choicePanel.getByRole("button", { pressed: true });
+
+      async function expectHeading(name: string) {
+        await expect(
+          main.getByRole("heading", { level: 1, name }),
+        ).toBeVisible();
+      }
+
+      // Google Analytics' cookies all begin `_g`: `_ga`, `_ga_<container>`, `_gid`, `_gat`.
+      async function googleCookieNames() {
+        const cookies = await context.cookies();
+        return cookies
+          .map((cookie) => cookie.name)
+          .filter((name) => name.startsWith("_g"));
+      }
+
+      // A mark left on the page's window. A reload starts a new window without it, so the mark
+      // still being there shows the choice changed in place.
+      async function markThisPage() {
+        await page.evaluate(() => {
+          (window as Window & { e2eSamePage?: true }).e2eSamePage = true;
+        });
+      }
+      async function isStillTheMarkedPage() {
+        return page.evaluate(
+          () =>
+            (window as Window & { e2eSamePage?: true }).e2eSamePage === true,
+        );
+      }
+
+      await test.step("open the home page on a first visit and see the cookie bar", async () => {
+        await page.goto("/");
+
+        await expectHeading("Temporal activities, ready to use.");
+        await expect(cookieBar).toBeVisible();
+        await expect(cookieBar.getByRole("button")).toHaveText([
+          "Decline",
+          "Accept",
+        ]);
+        await expectAccessible();
+      });
+
+      await test.step("decline on the bar, and the bar closes", async () => {
+        await cookieBar.getByRole("button", { name: "Decline" }).click();
+
+        await expect(cookieBar).toHaveCount(0);
+        expect(await googleCookieNames()).toEqual([]);
+        await expectAccessible();
+      });
+
+      await test.step("reload, and the bar stays closed", async () => {
+        await page.reload();
+
+        await expectHeading("Temporal activities, ready to use.");
+        await expect(cookieBar).toHaveCount(0);
+        expect(await googleCookieNames()).toEqual([]);
+        await expectAccessible();
+      });
+
+      await test.step("open another page, and the bar stays closed", async () => {
+        await page.goto("/terms");
+
+        await expectHeading("Terms");
+        await expect(cookieBar).toHaveCount(0);
+        expect(await googleCookieNames()).toEqual([]);
+        await expectAccessible();
+      });
+
+      await test.step("follow the footer's Privacy link and see the declined choice", async () => {
+        await page
+          .getByRole("contentinfo")
+          .getByRole("navigation", { name: "Footer" })
+          .getByRole("link", { name: "Privacy" })
+          .click();
+
+        await expect(page).toHaveURL("/privacy");
+        await expectHeading("Privacy");
+        await expect(cookieBar).toHaveCount(0);
+        await expect(choiceLine).toHaveText(
+          "Analytics: you've declined Google Analytics.",
+        );
+        await expect(choiceButtons).toHaveText(["Decline", "Accept"]);
+        await expect(pressedChoice).toHaveText(["Decline"]);
+        await expectAccessible();
+      });
+
+      await test.step("accept on the Privacy page, and the line and pressed button change without a reload", async () => {
+        await markThisPage();
+
+        await choicePanel.getByRole("button", { name: "Accept" }).click();
+
+        await expect(choiceLine).toHaveText(
+          "Analytics: you've accepted Google Analytics.",
+        );
+        await expect(pressedChoice).toHaveText(["Accept"]);
+        await expect(page).toHaveURL("/privacy");
+        expect(await isStillTheMarkedPage()).toBe(true);
+        await expect(cookieBar).toHaveCount(0);
+        await expectAccessible();
+      });
+
+      await test.step("open another page, and the bar stays closed", async () => {
+        await page.goto("/");
+
+        await expectHeading("Temporal activities, ready to use.");
+        await expect(cookieBar).toHaveCount(0);
+        await expectAccessible();
+      });
+
+      await test.step("come back to the Privacy page and see the accepted choice", async () => {
+        await page.goto("/privacy");
+
+        await expectHeading("Privacy");
+        await expect(cookieBar).toHaveCount(0);
+        await expect(choiceLine).toHaveText(
+          "Analytics: you've accepted Google Analytics.",
+        );
+        await expect(pressedChoice).toHaveText(["Accept"]);
+        await expectAccessible();
+      });
+
+      await test.step("decline on the Privacy page to withdraw, and the line and pressed button change without a reload", async () => {
+        await markThisPage();
+
+        await choicePanel.getByRole("button", { name: "Decline" }).click();
+
+        await expect(choiceLine).toHaveText(
+          "Analytics: you've declined Google Analytics.",
+        );
+        await expect(pressedChoice).toHaveText(["Decline"]);
+        await expect(page).toHaveURL("/privacy");
+        expect(await isStillTheMarkedPage()).toBe(true);
+        await expect(cookieBar).toHaveCount(0);
+        expect(await googleCookieNames()).toEqual([]);
+        await expectAccessible();
+      });
+    },
+  );
+});
