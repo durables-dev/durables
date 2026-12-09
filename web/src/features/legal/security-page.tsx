@@ -25,8 +25,8 @@ export function SecurityPage() {
         </li>
         <li>
           Every page carries a strict content security policy: scripts and
-          requests may come only from Durables itself and its Cloudflare
-          analytics.
+          requests may come only from Durables itself and, once you accept
+          analytics cookies, Google Analytics.
         </li>
         <li>
           Published versions can&apos;t be changed. The code at an address is
