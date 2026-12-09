@@ -53,8 +53,8 @@ export function PrivacyPage() {
             change your choice at any time under &ldquo;Your choices&rdquo; on
             this page. If you decline after accepting, nothing more is sent and
             Google Analytics&apos; cookies are deleted straight away. What was
-            already sent is deleted when its retention period ends, as
-            &ldquo;How long it&apos;s kept&rdquo; describes.
+            already sent is kept only as &ldquo;How long it&apos;s kept&rdquo;
+            describes.
           </p>
         </li>
         <li>
