@@ -3242,3 +3242,169 @@ test.describe("reading at a normal pace", () => {
     },
   );
 });
+
+test.describe("reading what analytics collects", () => {
+  // The legal pages are for anyone, so every journey here is an anonymous visitor.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  // Open the home page, then follow the footer's link to a legal page.
+  async function openFromFooter(page: Page, name: "Privacy" | "Security") {
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Temporal activities, ready to use.",
+      }),
+    ).toBeVisible();
+    await page
+      .getByRole("contentinfo")
+      .getByRole("navigation", { name: "Footer" })
+      .getByRole("link", { name, exact: true })
+      .click();
+
+    await expect(page).toHaveURL(`/${name.toLowerCase()}`);
+    await expect(
+      page.getByRole("main").getByRole("heading", { level: 1, name }),
+    ).toBeVisible();
+  }
+
+  // The "If you visit" bullet that holds the Google Analytics wording.
+  function analyticsBullet(page: Page) {
+    return page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ hasText: "Google Analytics" });
+  }
+
+  test(
+    "a visitor opens the Privacy page from the footer and reads that Google receives the analytics data, with no mention of Cloudflare Web Analytics",
+    { tag: "@journey" },
+    async ({ page, expectAccessible }) => {
+      const main = page.getByRole("main");
+
+      await test.step("follow the footer's Privacy link from the home page", async () => {
+        await openFromFooter(page, "Privacy");
+        await expectAccessible();
+      });
+
+      await test.step("If you visit names Google as the recipient, beside the hosting and server log bullets", async () => {
+        await expect(
+          main.getByRole("heading", { level: 2, name: "If you visit" }),
+        ).toBeVisible();
+        await expect(analyticsBullet(page)).toHaveCount(1);
+        await expect(analyticsBullet(page)).toContainText(
+          "If you accept analytics cookies, Durables uses Google Analytics to see how the site is used, and Google receives that data.",
+        );
+        await expect(
+          main
+            .getByRole("listitem")
+            .filter({ hasText: "hosted on Cloudflare" }),
+        ).toBeVisible();
+        await expect(
+          main
+            .getByRole("listitem")
+            .filter({ hasText: "short-lived logs of requests" }),
+        ).toBeVisible();
+      });
+
+      await test.step("Cloudflare Web Analytics and the no-third-party-scripts line are gone", async () => {
+        await expect(main).not.toContainText("Cloudflare Web Analytics");
+        await expect(main).not.toContainText(
+          "No other third-party scripts, fonts or images are loaded on any page.",
+        );
+      });
+    },
+  );
+
+  test(
+    "a visitor reads on the Privacy page what is recorded about a visit, that cookies are set only after accepting, and that Google Analytics keeps the data for 2 months",
+    { tag: "@journey" },
+    async ({ page, expectAccessible }) => {
+      const main = page.getByRole("main");
+      const bullet = analyticsBullet(page);
+
+      await test.step("follow the footer's Privacy link from the home page", async () => {
+        await openFromFooter(page, "Privacy");
+        await expectAccessible();
+      });
+
+      await test.step("the analytics bullet lists what is recorded for each page, never the search words", async () => {
+        await expect(bullet).toContainText(
+          "For each page you view, it records the page's address, a fixed name for the page, and the site you came from.",
+        );
+        await expect(bullet).toContainText(
+          "On search and browse pages the address includes the category, SDKs, filters and publisher you chose, but never the words you searched for.",
+        );
+        await expect(bullet).toContainText(
+          "When you choose a category on the home page, it records which one.",
+        );
+        await expect(bullet).toContainText(
+          "Durables sets no user ID, and Google signals and ad personalization are off.",
+        );
+      });
+
+      await test.step("it says cookies are set only after accepting, nothing is sent before, and where to change the choice", async () => {
+        await expect(bullet).toContainText(
+          "Nothing is loaded from Google, and nothing is sent, until you accept. Google Analytics sets its cookies only after you accept.",
+        );
+        await expect(bullet).toContainText(
+          "change your choice at any time under “Your choices” on this page.",
+        );
+        await expect(
+          main.getByRole("heading", { level: 2, name: "Your choices" }),
+        ).toBeVisible();
+      });
+
+      await test.step("How long it's kept says Google Analytics keeps the data for 2 months, and what that covers", async () => {
+        await expect(
+          main.getByRole("heading", { level: 2, name: "How long it's kept" }),
+        ).toBeVisible();
+        const retention = main.getByText(
+          "Google Analytics keeps this data for 2 months.",
+        );
+        await expect(retention).toBeVisible();
+        await expect(retention).toContainText(
+          "That covers the data linked to the cookie in your browser",
+        );
+
+        // The retention line sits in "How long it's kept": after its heading, before the next.
+        // The headings are matched as whole lines, because the analytics bullet names both.
+        const lines = (await main.innerText())
+          .split("\n")
+          .map((line) => line.trim());
+        const kept = lines.indexOf("How long it's kept");
+        const retained = lines.findIndex((line) =>
+          line.startsWith("Google Analytics keeps this data for 2 months."),
+        );
+        const choices = lines.indexOf("Your choices");
+        expect(kept).toBeGreaterThan(-1);
+        expect(retained).toBeGreaterThan(kept);
+        expect(choices).toBeGreaterThan(retained);
+      });
+    },
+  );
+
+  test(
+    "a visitor opens the Security page from the footer and reads that scripts and requests come only from Durables and, after accepting, Google Analytics",
+    { tag: "@journey" },
+    async ({ page, expectAccessible }) => {
+      const main = page.getByRole("main");
+
+      await test.step("follow the footer's Security link from the home page", async () => {
+        await openFromFooter(page, "Security");
+        await expectAccessible();
+      });
+
+      await test.step("the security policy bullet names Durables and Google Analytics, not Cloudflare analytics", async () => {
+        await expect(
+          main
+            .getByRole("listitem")
+            .filter({ hasText: "content security policy" }),
+        ).toHaveText(
+          "Every page carries a strict content security policy: scripts and requests may come only from Durables itself and, once you accept analytics cookies, Google Analytics.",
+        );
+        await expect(main).not.toContainText("Cloudflare analytics");
+      });
+    },
+  );
+});

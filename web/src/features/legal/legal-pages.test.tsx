@@ -314,3 +314,104 @@ describe("/privacy deletion and the 30 days", () => {
     expect(blocks.join(" ")).not.toMatch(/email address is never shown\./);
   });
 });
+
+describe("/privacy analytics wording", () => {
+  async function privacySection(heading: string) {
+    const { sections } = await pageSections("/privacy", "Your choices");
+    const section = sections.find((each) => each.heading === heading);
+    if (!section) throw new Error(`Expected a "${heading}" section`);
+    return section.blocks;
+  }
+
+  // The "If you visit" bullet that holds the Google Analytics wording.
+  async function analyticsBullet() {
+    const blocks = await privacySection("If you visit");
+    const bullet = blocks.find((block) => block.includes("Google Analytics"));
+    if (!bullet) throw new Error("Expected a Google Analytics bullet");
+    return bullet;
+  }
+
+  test("If you visit names Google as a recipient and keeps the hosting and server log bullets", async () => {
+    const blocks = await privacySection("If you visit");
+
+    expect(blocks).toEqual([
+      "You don't need an account to use Durables.",
+      "The site is hosted on Cloudflare, which receives each request, including your IP address and browser details, in order to serve and protect the site.",
+      expect.stringContaining(
+        "If you accept analytics cookies, Durables uses Google Analytics to see how the site is used, and Google receives that data.",
+      ),
+      "The server keeps short-lived logs of requests to diagnose problems and stop abuse.",
+    ]);
+  });
+
+  test("the Google Analytics bullet says what is recorded for each page, and never the search words", async () => {
+    const bullet = await analyticsBullet();
+
+    expect(bullet).toContain(
+      "For each page you view, it records the page's address, a fixed name for the page, and the site you came from.",
+    );
+    expect(bullet).toContain(
+      "On search and browse pages the address includes the category, SDKs, filters and publisher you chose, but never the words you searched for.",
+    );
+    expect(bullet).toContain(
+      "When you choose a category on the home page, it records which one.",
+    );
+    expect(bullet).toContain(
+      "Durables sets no user ID, and Google signals and ad personalization are off.",
+    );
+  });
+
+  test("the Google Analytics bullet says cookies are set only after accepting, nothing is sent before, and how to change the choice", async () => {
+    const bullet = await analyticsBullet();
+
+    expect(bullet).toContain(
+      "Nothing is loaded from Google, and nothing is sent, until you accept. Google Analytics sets its cookies only after you accept.",
+    );
+    expect(bullet).toContain(
+      "You can accept or decline in the bar shown on your first visit, and change your choice at any time under “Your choices” on this page.",
+    );
+    expect(bullet).toContain(
+      "If you decline after accepting, nothing more is sent and Google Analytics' cookies are deleted straight away.",
+    );
+  });
+
+  test("How long it's kept says Google Analytics keeps the data for 2 months and what that covers, after the existing paragraphs", async () => {
+    const blocks = await privacySection("How long it's kept");
+
+    expect(blocks.slice(0, 3)).toEqual([
+      "Your provider account ID is kept while your account exists. Your name, email address and avatar live only in your sign-in session, so they go when the session ends.",
+      "A deleted account can be restored by signing in within 30 days. Your provider account ID is kept until then, and deleted afterward.",
+      "Published versions are permanent, and a handle is never reissued, even after its account is deleted.",
+    ]);
+    expect(blocks[3]).toMatch(
+      /^Google Analytics keeps this data for 2 months\. That covers the data linked to the cookie in your browser: each visit and each page view recorded about it\./,
+    );
+  });
+
+  test("the page no longer mentions Cloudflare Web Analytics or the no-third-party-scripts line", async () => {
+    const { screen } = await pageSections("/privacy", "Your choices");
+
+    const text = tidy(screen.getByRole("main").element().textContent);
+    expect(text).not.toMatch(/Cloudflare Web Analytics/);
+    expect(text).not.toContain(
+      "No other third-party scripts, fonts or images are loaded on any page.",
+    );
+  });
+});
+
+describe("/security analytics wording", () => {
+  test("the security policy bullet names Durables and Google Analytics, not Cloudflare analytics", async () => {
+    const { sections } = await pageSections(
+      "/security",
+      "How Durables protects you",
+    );
+
+    const blocks =
+      sections.find(({ heading }) => heading === "How Durables protects you")
+        ?.blocks ?? [];
+    expect(blocks).toContain(
+      "Every page carries a strict content security policy: scripts and requests may come only from Durables itself and, once you accept analytics cookies, Google Analytics.",
+    );
+    expect(blocks.join(" ")).not.toMatch(/Cloudflare analytics/i);
+  });
+});
