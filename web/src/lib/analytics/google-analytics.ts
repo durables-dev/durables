@@ -13,6 +13,7 @@ import {
   type HitParamValue,
 } from "./hit";
 import { createPageViewTracker, type PageView } from "./page-views";
+import { tileChoiceHit } from "./tile-choice";
 
 // Every call to Google goes through this file (web/CONVENTIONS.md, ADR 0017). Nothing loads
 // and nothing is sent until the visitor accepts on durables.dev. Calls before then are dropped.
@@ -122,4 +123,12 @@ export function sendHit(hit: AnalyticsHit): void {
  */
 export function showPage(page: PageView): void {
   pageViews.show(page, readAnalyticsChoice());
+}
+
+/**
+ * Records that the visitor chose a home page category tile. Dropped like every hit until the
+ * visitor accepts. The event uses the home page's address and title, already set.
+ */
+export function recordTileChoice(category: string): void {
+  sendHit(tileChoiceHit(category));
 }
