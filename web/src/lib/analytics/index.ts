@@ -10,6 +10,7 @@ export {
 } from "./choice";
 export {
   measurementId,
+  recordTileChoice,
   sendHit,
   showPage,
   startAnalytics,
