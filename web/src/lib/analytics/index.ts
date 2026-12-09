@@ -1,0 +1,13 @@
+// The analytics module (ADR 0017). Other code reaches Google Analytics and the visitor's
+// choice through these exports only.
+export { isAnalyticsHost } from "./analytics-host";
+export {
+  readAnalyticsChoice,
+  subscribeToAnalyticsChoice,
+  writeAnalyticsChoice,
+  type AnalyticsChoice,
+  type MadeAnalyticsChoice,
+} from "./choice";
+export { measurementId, sendHit, startAnalytics } from "./google-analytics";
+export type { AnalyticsHit, HitContext, HitParamValue } from "./hit";
+export { useAnalyticsChoice } from "./use-analytics-choice";
