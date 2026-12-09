@@ -15,6 +15,10 @@ export {
   startAnalytics,
 } from "./google-analytics";
 export type { AnalyticsHit, HitContext, HitParamValue } from "./hit";
-export { cleanedAddress, type PageLocation } from "./page-address";
+export {
+  addressNeedsSdks,
+  cleanedAddress,
+  type PageLocation,
+} from "./page-address";
 export type { PageView } from "./page-views";
 export { useAnalyticsChoice } from "./use-analytics-choice";
