@@ -1,21 +1,18 @@
 import { PageMessage } from "@/components/page-message";
 import { restorePromptPath } from "@/lib/account-paths";
-import {
-  isRouteErrorResponse,
-  Navigate,
-  Outlet,
-  useMatches,
-  useRouteError,
-} from "react-router";
+import { Navigate, Outlet, useMatches, useRouteError } from "react-router";
+import { errorHeading } from "./error-heading";
 import { PageFrame } from "./page-frame";
 import { RestoredNotice } from "./restored-notice";
 import {
+  pageViewTitle,
   showsContribute,
   showsCookieBar,
   showsFooter,
   showsSignIn,
 } from "./route-handle";
 import { useHeldForRestore } from "./use-held-for-restore";
+import { usePageView } from "./use-page-view";
 
 // Layout route module: every page renders inside the frame. A page opts out of the footer
 // slot with `handle: { footer: false }`, and out of the header's Contribute button with
@@ -25,9 +22,13 @@ import { useHeldForRestore } from "./use-held-for-restore";
 //
 // While a sign-in is held for the Restore choice, every other page leads back to the Restore
 // prompt. After a Restore, the page it lands on shows that the account is restored.
+//
+// Each page reports its analytics view with its route's fixed title, before any redirect, so a
+// redirect counts as a view of each address.
 export function Component() {
   const matches = useMatches();
   const heldForRestore = useHeldForRestore();
+  usePageView(pageViewTitle(matches));
 
   if (heldForRestore) return <Navigate to={restorePromptPath} replace />;
 
@@ -50,10 +51,8 @@ export function ErrorBoundary() {
   const error = useRouteError();
   const matches = useMatches();
   const heldForRestore = useHeldForRestore();
-  const heading =
-    isRouteErrorResponse(error) && error.status === 404
-      ? "Page not found"
-      : "Something went wrong";
+  const heading = errorHeading(error);
+  usePageView(heading);
 
   if (heldForRestore) return <Navigate to={restorePromptPath} replace />;
 

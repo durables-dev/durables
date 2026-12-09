@@ -8,6 +8,11 @@ export interface RouteHandle {
   signIn?: boolean;
   /** Set to false to leave out the analytics cookie bar, as the Privacy page does. */
   cookieBar?: boolean;
+  /**
+   * The fixed title the page's analytics view sends, never the browser tab's title, which can
+   * hold a handle or a publisher-written title (ADR 0017).
+   */
+  pageViewTitle?: string;
 }
 
 function optsOut(
@@ -41,4 +46,19 @@ export function showsCookieBar(
   matches: readonly { handle: unknown }[],
 ): boolean {
   return !optsOut(matches, "cookieBar");
+}
+
+/** The title a view sends for an address no page claims. */
+export const notFoundTitle = "Page not found";
+
+/**
+ * The fixed title a view of the matched routes sends: the deepest route's. A route that sets none
+ * is treated as an address no page claims.
+ */
+export function pageViewTitle(matches: readonly { handle: unknown }[]): string {
+  for (const match of [...matches].reverse()) {
+    const title = (match.handle as RouteHandle | undefined)?.pageViewTitle;
+    if (title !== undefined) return title;
+  }
+  return notFoundTitle;
 }

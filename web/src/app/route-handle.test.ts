@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  pageViewTitle,
   showsContribute,
   showsCookieBar,
   showsFooter,
@@ -74,4 +75,20 @@ test("the cookie bar opts out independently of the footer, Contribute and Sign i
     ]),
   ).toBe(true);
   expect(showsFooter([{ handle: { cookieBar: false } }])).toBe(true);
+});
+
+test("a view sends the deepest matched route's fixed title", () => {
+  expect(
+    pageViewTitle([
+      { handle: { pageViewTitle: "Outer" } },
+      { handle: { footer: false } },
+      { handle: { pageViewTitle: "Your profile" } },
+    ]),
+  ).toBe("Your profile");
+});
+
+test("a view of an address no route titles sends Page not found", () => {
+  expect(pageViewTitle([{ handle: undefined }, { handle: {} }])).toBe(
+    "Page not found",
+  );
 });

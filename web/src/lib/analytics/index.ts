@@ -8,6 +8,13 @@ export {
   type AnalyticsChoice,
   type MadeAnalyticsChoice,
 } from "./choice";
-export { measurementId, sendHit, startAnalytics } from "./google-analytics";
+export {
+  measurementId,
+  sendHit,
+  showPage,
+  startAnalytics,
+} from "./google-analytics";
 export type { AnalyticsHit, HitContext, HitParamValue } from "./hit";
+export { cleanedAddress, type PageLocation } from "./page-address";
+export type { PageView } from "./page-views";
 export { useAnalyticsChoice } from "./use-analytics-choice";
