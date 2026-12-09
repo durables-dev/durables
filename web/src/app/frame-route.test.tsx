@@ -1,7 +1,6 @@
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import { forgetAnalyticsChoice } from "../../test/analytics-choice";
 import { TestProviders } from "../../test/test-providers";
 import type { RouteHandle } from "./route-handle";
 import { routes } from "./router";
@@ -39,10 +38,6 @@ function renderAt(path: string) {
     wrapper: TestProviders,
   });
 }
-
-afterEach(() => {
-  forgetAnalyticsChoice();
-});
 
 function follows(first: Element, second: Element) {
   return Boolean(

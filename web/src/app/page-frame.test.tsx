@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import { forgetAnalyticsChoice } from "../../test/analytics-choice";
 import { TestProviders } from "../../test/test-providers";
 import { PageFrame } from "./page-frame";
 
@@ -13,10 +12,6 @@ function renderFrame(frame: ReactNode) {
     wrapper: TestProviders,
   });
 }
-
-afterEach(() => {
-  forgetAnalyticsChoice();
-});
 
 function follows(first: Element, second: Element) {
   return Boolean(

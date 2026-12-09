@@ -1,13 +1,10 @@
 import { writeAnalyticsChoice } from "@/lib/analytics";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { TestProviders } from "../../test/test-providers";
 import { CookieBar } from "./cookie-bar";
-import {
-  forgetAnalyticsChoice,
-  storedAnalyticsChoice,
-} from "../../test/analytics-choice";
+import { storedAnalyticsChoice } from "../../test/analytics-choice";
 
 function renderBar() {
   const router = createMemoryRouter(
@@ -29,10 +26,6 @@ function renderBar() {
     wrapper: TestProviders,
   });
 }
-
-afterEach(() => {
-  forgetAnalyticsChoice();
-});
 
 test("with no choice stored, the bar shows its wording, Decline and Accept, and does not take focus", async () => {
   const screen = await renderBar();
