@@ -111,6 +111,7 @@ describe("pressing a button", () => {
     const { screen, line, decline, accept } = await openPrivacyPage();
     const heading = screen.getByRole("heading", { level: 1, name: "Privacy" });
     const headingBefore = heading.element();
+    const statusBefore = line.element();
 
     await decline.click();
 
@@ -119,6 +120,7 @@ describe("pressing a button", () => {
     await expect.element(accept).toHaveAttribute("aria-pressed", "false");
     expect(localStorage.getItem(analyticsChoiceStorageKey)).toBe("declined");
     expect(heading.element()).toBe(headingBefore);
+    expect(line.element()).toBe(statusBefore);
   });
 
   test("the button already pressed changes nothing", async () => {
