@@ -12,6 +12,7 @@ import {
   type HitContext,
   type HitParamValue,
 } from "./hit";
+import { createPageViewTracker, type PageView } from "./page-views";
 
 // Every call to Google goes through this file (web/CONVENTIONS.md, ADR 0017). Nothing loads
 // and nothing is sent until the visitor accepts on durables.dev. Calls before then are dropped.
@@ -55,6 +56,10 @@ function gtag(): void {
 let state = initialAnalyticsState;
 let started = false;
 
+// Google's automatic page views are off (send_page_view: false). The site sends each view
+// itself, when the cleaned address changes and when the visitor accepts.
+const pageViews = createPageViewTracker(sendHit, () => document.referrer);
+
 /**
  * Starts the module: reads the stored choice and follows every change to it. Called once,
  * before the app renders.
@@ -63,7 +68,11 @@ export function startAnalytics(): void {
   if (started) return;
   started = true;
   follow(readAnalyticsChoice());
-  subscribeToAnalyticsChoice(follow);
+  // The switch follows the change first, so a view sent on accepting is not dropped.
+  subscribeToAnalyticsChoice((choice) => {
+    follow(choice);
+    pageViews.choose(choice);
+  });
 }
 
 function follow(choice: AnalyticsChoice): void {
@@ -104,4 +113,13 @@ export function sendHit(hit: AnalyticsHit): void {
   if (!state.sending) return;
   if (hit.context !== undefined) gtag("set", hitContextFields(hit.context));
   gtag("event", hit.event, hitParams(hit.params));
+}
+
+/**
+ * Tells the module which page is showing. A view is sent when the visitor has accepted and the
+ * page's cleaned address differs from the last one sent. The fixed title is sent, never the
+ * browser tab's title.
+ */
+export function showPage(page: PageView): void {
+  pageViews.show(page, readAnalyticsChoice());
 }
