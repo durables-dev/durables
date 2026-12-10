@@ -201,24 +201,6 @@ const inside = (fenced: string | undefined, token: string) => {
   return (fenced ?? "").slice(start.length, -end.length);
 };
 
-/**
- * Runs an attempt again when the minute turned while it ran. The local limiter's windows follow
- * the wall clock, so a count that spans two minutes says nothing about one budget.
- */
-const withinOneMinute = async <Result>(
-  attempt: () => Promise<Result>,
-): Promise<Result> => {
-  const minuteNow = () => Math.floor(Date.now() / 60_000);
-  for (let attempts = 1; ; attempts++) {
-    const minute = minuteNow();
-    const result = await attempt();
-    if (minuteNow() === minute) {
-      return result;
-    }
-    expect(attempts).toBeLessThan(3);
-  }
-};
-
 describe("fetching handle/name@version", () => {
   test("answers that version's address, handle, SDK, chips and facts, outside publisherContent", async () => {
     const listing = await seedActivity(["1.0.0", "1.1.0", "2.0.0"]);
@@ -919,18 +901,13 @@ describe("the read limit on get_activity", () => {
     const listing = await seedActivity(["1.0.0"]);
     const address = at(listing, "1.0.0");
 
-    const { allowed, refused, other } = await withinOneMinute(async () => {
-      const client = { [connectingAddressHeader]: freshAddress() };
-      const answered = [];
-      for (let i = 0; i < versionLimit; i++) {
-        answered.push(await resultOf(await call(address, client)));
-      }
-      return {
-        allowed: answered,
-        refused: await resultOf(await call(address, client)),
-        other: await resultOf(await call(address)),
-      };
-    });
+    const client = { [connectingAddressHeader]: freshAddress() };
+    const allowed = [];
+    for (let i = 0; i < versionLimit; i++) {
+      allowed.push(await resultOf(await call(address, client)));
+    }
+    const refused = await resultOf(await call(address, client));
+    const other = await resultOf(await call(address));
 
     expect(allowed).toHaveLength(versionLimit);
     expect(allowed.filter(({ isError }) => isError === true)).toEqual([]);
@@ -946,32 +923,25 @@ describe("the read limit on get_activity", () => {
     const address = at(listing, "1.0.0");
     const versionUrl = `http://localhost/api/activities/${listing.handle}/${listing.name}/versions/1.0.0`;
 
-    const { siteReads, toolCalls, refusedTool, refusedSite } =
-      await withinOneMinute(async () => {
-        const client = { [connectingAddressHeader]: freshAddress() };
-        const statuses = [];
-        for (let i = 0; i < versionLimit / 2; i++) {
-          const read = await exports.default.fetch(versionUrl, {
-            headers: client,
-          });
-          await read.arrayBuffer();
-          statuses.push(read.status);
-        }
-        const answered = [];
-        for (let i = 0; i < versionLimit / 2; i++) {
-          answered.push(await resultOf(await call(address, client)));
-        }
-        const refusedRead = await exports.default.fetch(versionUrl, {
-          headers: client,
-        });
-        await refusedRead.arrayBuffer();
-        return {
-          siteReads: statuses,
-          toolCalls: answered,
-          refusedTool: await resultOf(await call(address, client)),
-          refusedSite: refusedRead.status,
-        };
+    const client = { [connectingAddressHeader]: freshAddress() };
+    const siteReads = [];
+    for (let i = 0; i < versionLimit / 2; i++) {
+      const read = await exports.default.fetch(versionUrl, {
+        headers: client,
       });
+      await read.arrayBuffer();
+      siteReads.push(read.status);
+    }
+    const toolCalls = [];
+    for (let i = 0; i < versionLimit / 2; i++) {
+      toolCalls.push(await resultOf(await call(address, client)));
+    }
+    const refusedRead = await exports.default.fetch(versionUrl, {
+      headers: client,
+    });
+    await refusedRead.arrayBuffer();
+    const refusedTool = await resultOf(await call(address, client));
+    const refusedSite = refusedRead.status;
 
     expect(siteReads).toEqual(Array(versionLimit / 2).fill(200));
     expect(toolCalls.filter(({ isError }) => isError === true)).toEqual([]);

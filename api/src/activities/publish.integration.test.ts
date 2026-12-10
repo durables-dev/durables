@@ -1,5 +1,5 @@
 import { env, exports } from "cloudflare:workers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { integrationsFor } from "../checks/integrations";
 import { checkCode } from "../checks/pipeline";
 import { refusalTypes } from "../checks/refusals";
@@ -26,7 +26,7 @@ import type {
   PublishResponse,
   VersionResponse,
 } from "./responses";
-import { freshAddress } from "../http/read-limit-testing";
+import { freshAddress, waitForRoomInWindow } from "../http/read-limit-testing";
 
 // Publishing over HTTP against the real Worker, with real local D1 and R2 (api/CONVENTIONS.md).
 // Each test signs in as a new publisher, so rate limits and addresses never collide.
@@ -896,6 +896,8 @@ describe("POST /api/activities", () => {
   });
 
   describe("the rate limit", () => {
+    beforeEach(waitForRoomInWindow);
+
     test("answers 429 on a publisher's 11th publish in a minute, and not another publisher's first", async () => {
       const { cookie } = await newPublisher();
       // Refused publishes count too, so nothing has to be written to use up the limit.
