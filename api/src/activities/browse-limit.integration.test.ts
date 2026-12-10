@@ -137,6 +137,8 @@ const watchedDatabase = () => {
 };
 
 describe("under the browse read limit", () => {
+  beforeEach(waitForRoomInWindow);
+
   test("browse answers the normal result with no-store", async () => {
     const listing = await seedActivity();
 

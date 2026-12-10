@@ -1,5 +1,6 @@
 import { env, exports } from "cloudflare:workers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { waitForRoomInWindow } from "../http/read-limit-testing";
 import { createApp } from "../index";
 import { readAllRows } from "../storage/seed";
 import { createChecks } from "./checks";
@@ -632,6 +633,8 @@ describe("POST /api/checks", () => {
   });
 
   describe("the rate limit", () => {
+    beforeEach(waitForRoomInWindow);
+
     test("answers 429 on a publisher's 61st check in a minute, and not another publisher's first", async () => {
       const publisher = `publisher-${crypto.randomUUID()}`;
       // Two sessions for the same publisher share one limit: it is keyed by the publisher.

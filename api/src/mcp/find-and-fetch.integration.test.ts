@@ -361,24 +361,6 @@ const tokensIn = (text: string) => [
   ),
 ];
 
-/**
- * Runs an attempt again when the minute turned while it ran. The local limiter's windows follow
- * the wall clock, so a count that spans two minutes says nothing about one budget.
- */
-const withinOneMinute = async <Result>(
-  attempt: () => Promise<Result>,
-): Promise<Result> => {
-  const minuteNow = () => Math.floor(Date.now() / 60_000);
-  for (let attempts = 1; ; attempts++) {
-    const minute = minuteNow();
-    const result = await attempt();
-    if (minuteNow() === minute) {
-      return result;
-    }
-    expect(attempts).toBeLessThan(3);
-  }
-};
-
 describe("the tools an agent is offered", () => {
   test("are exactly search and get_activity, both read-only, with no prompts and no resources", async () => {
     await asAgent(async ({ client }) => {
@@ -595,24 +577,23 @@ describe("the two read budgets", () => {
     const fetchIt = (agent: Agent) =>
       callTool(agent, "get_activity", { address: listing.address });
 
-    const { allowed, refused, searched, stillRefused } = await withinOneMinute(
-      () =>
-        asAgent(async (agent) => {
-          const answered: ToolResult[] = [];
-          for (let i = 0; i < versionLimit; i++) {
-            answered.push(await fetchIt(agent));
-          }
-          const overBudget = await fetchIt(agent);
-          const found = await callTool(agent, "search", { text: word });
-          // Fetched again after the search, to show the version budget was still used up.
-          const overBudgetStill = await fetchIt(agent);
-          return {
-            allowed: answered,
-            refused: overBudget,
-            searched: found,
-            stillRefused: overBudgetStill,
-          };
-        }),
+    const { allowed, refused, searched, stillRefused } = await asAgent(
+      async (agent) => {
+        const answered: ToolResult[] = [];
+        for (let i = 0; i < versionLimit; i++) {
+          answered.push(await fetchIt(agent));
+        }
+        const overBudget = await fetchIt(agent);
+        const found = await callTool(agent, "search", { text: word });
+        // Fetched again after the search, to show the version budget was still used up.
+        const overBudgetStill = await fetchIt(agent);
+        return {
+          allowed: answered,
+          refused: overBudget,
+          searched: found,
+          stillRefused: overBudgetStill,
+        };
+      },
     );
 
     expect(allowed).toHaveLength(versionLimit);
@@ -631,26 +612,25 @@ describe("the two read budgets", () => {
     const searchIt = (agent: Agent) =>
       callTool(agent, "search", { text: word });
 
-    const { allowed, refused, fetched, stillRefused } = await withinOneMinute(
-      () =>
-        asAgent(async (agent) => {
-          const answered: ToolResult[] = [];
-          for (let i = 0; i < browseLimit; i++) {
-            answered.push(await searchIt(agent));
-          }
-          const overBudget = await searchIt(agent);
-          const activity = await callTool(agent, "get_activity", {
-            address: listing.address,
-          });
-          // Searched again after the fetch, to show the browse budget was still used up.
-          const overBudgetStill = await searchIt(agent);
-          return {
-            allowed: answered,
-            refused: overBudget,
-            fetched: activity,
-            stillRefused: overBudgetStill,
-          };
-        }),
+    const { allowed, refused, fetched, stillRefused } = await asAgent(
+      async (agent) => {
+        const answered: ToolResult[] = [];
+        for (let i = 0; i < browseLimit; i++) {
+          answered.push(await searchIt(agent));
+        }
+        const overBudget = await searchIt(agent);
+        const activity = await callTool(agent, "get_activity", {
+          address: listing.address,
+        });
+        // Searched again after the fetch, to show the browse budget was still used up.
+        const overBudgetStill = await searchIt(agent);
+        return {
+          allowed: answered,
+          refused: overBudget,
+          fetched: activity,
+          stillRefused: overBudgetStill,
+        };
+      },
     );
 
     expect(allowed).toHaveLength(browseLimit);
