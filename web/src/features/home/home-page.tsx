@@ -2,6 +2,7 @@ import { FilterChips } from "@/components/filter-chips";
 import { PageTitle } from "@/components/page-title";
 import { SearchButton } from "@/components/search-button";
 import { SearchField } from "@/components/search-field";
+import { recordTileChoice } from "@/lib/analytics";
 import { searchAddress, type Search } from "@/lib/search-address";
 import { activeFilterCount, everything } from "@/lib/search-filters";
 import { useId, useState } from "react";
@@ -13,7 +14,8 @@ import styles from "./home-page.module.css";
 // The home page (screens 1 and 2): the headline, the two short explanations and the link to
 // the agents page, the search box with its Filters panel, the
 // Search button, the category tiles, and Explore All. Search opens the results with the words
-// typed and the chips picked. A tile opens its category. Explore All opens every activity.
+// typed and the chips picked. A tile records the choice, then opens its category. Explore All
+// opens every activity.
 export function HomePage() {
   const navigate = useNavigate();
   const panelId = useId();
@@ -90,7 +92,7 @@ export function HomePage() {
         </div>
       </form>
       <div className={styles["browse"]}>
-        <CategoryTiles />
+        <CategoryTiles onChoose={recordTileChoice} />
         <div className={styles["exploreRow"]}>
           <Link to={searchAddress()} className={styles["explore"]}>
             Explore All

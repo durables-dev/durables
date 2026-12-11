@@ -1,0 +1,60 @@
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin: 0 0 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+/* Two classes, so the legal page's paragraph margin does not reach the line. */
+.panel .line {
+  margin: 0;
+  font-weight: 600;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border: 1px solid;
+  border-radius: var(--radius-control);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.check {
+  flex: none;
+}
+
+.decline {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--fg);
+}
+
+/* A pressed Decline is filled in the text colour. */
+.decline[aria-pressed="true"] {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+
+/* Accept is orange whether pressed or not; the check mark shows it is pressed. */
+.accept {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}

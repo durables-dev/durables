@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
+import { forgetAnalyticsChoice } from "./analytics-choice";
 import { worker } from "./worker";
 
 // Requests the page has sent that MSW has not picked up yet, by URL. MSW's service worker can
@@ -24,6 +25,12 @@ worker.events.on("request:start", ({ request }) => {
 // error, so a test never reaches a real Worker by accident.
 beforeAll(async () => {
   await worker.start({ onUnhandledFrame: "error", quiet: true });
+});
+// Every test starts with no analytics choice stored (ADR 0017). Test files run in frames of one
+// origin and share its storage, so a choice another file left behind would otherwise hide the
+// cookie bar, or show a choice no one made, depending on the order files run in.
+beforeEach(() => {
+  forgetAnalyticsChoice();
 });
 afterEach(async () => {
   await vi.waitUntil(() => unseen.size === 0, { timeout: 2000 });

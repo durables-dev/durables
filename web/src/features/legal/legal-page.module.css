@@ -39,3 +39,8 @@
 .body li + li {
   margin-top: 4px;
 }
+
+/* A list item may hold several paragraphs; the last one leaves no gap before the next item. */
+.body li > p:last-child {
+  margin-bottom: 0;
+}

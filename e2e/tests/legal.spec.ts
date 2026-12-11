@@ -72,3 +72,35 @@ test("the Privacy page describes the 30-day grace period after deleting an accou
   );
   await expectAccessible();
 });
+
+test.describe("on a first visit", () => {
+  // No analytics choice is stored, as on a visitor's first visit.
+  test.use({ analyticsChoice: null });
+
+  test("a first visit that opens on the Privacy page shows no cookie bar, and the analytics line says no choice is made yet", async ({
+    page,
+    expectAccessible,
+  }) => {
+    await page.goto("/privacy");
+
+    const main = page.getByRole("main");
+    await expect(
+      main.getByRole("heading", { level: 1, name: "Privacy" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Analytics cookies" }),
+    ).toHaveCount(0);
+    // The choice panel is a group named by its current-choice line.
+    const choicePanel = main.getByRole("group", { name: /^Analytics: / });
+    const choiceLine = choicePanel.getByRole("status");
+    await expect(choiceLine).toHaveText("Analytics: you haven't chosen yet.");
+    await expect(choicePanel.getByRole("button")).toHaveText([
+      "Decline",
+      "Accept",
+    ]);
+    await expect(
+      choicePanel.getByRole("button", { pressed: true }),
+    ).toHaveCount(0);
+    await expectAccessible();
+  });
+});
