@@ -1,0 +1,53 @@
+/* No placement of its own: the page puts the message where its failed-load state sits, and
+   the text and button follow that place's alignment. */
+.limit {
+  min-width: 0;
+}
+
+.announced {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.heading {
+  font-size: var(--text-h3);
+  font-weight: 600;
+}
+
+.page-heading {
+  font-size: var(--text-h1);
+  font-weight: 600;
+}
+
+.line {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--fg-muted);
+}
+
+.page-line {
+  margin: 0;
+  font-size: var(--text-body);
+  color: var(--fg-muted);
+}
+
+/* The same button as the failed-load states' Try again. */
+.retry {
+  margin-top: 16px;
+  height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.retry:disabled {
+  cursor: default;
+  color: var(--fg-muted);
+}

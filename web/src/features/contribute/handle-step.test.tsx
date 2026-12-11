@@ -302,6 +302,51 @@ describe("typing a handle", () => {
     }
   });
 
+  test("agents and mcp, the site's own paths, show is taken inline without a lookup", async () => {
+    signInWithoutSuggestion();
+    const asked = answerAvailability();
+    const { screen } = await openHandleStep();
+
+    for (const word of ["agents", "mcp"]) {
+      await field(screen).fill(word);
+      await expect
+        .element(statusLine(screen))
+        .toHaveTextContent(`${word} is taken.`);
+      expect(availabilityLine(screen).textContent).toBe(`${word} is taken.`);
+      await expect.element(continueButton(screen)).toBeDisabled();
+    }
+    expect(asked).toEqual([]);
+  });
+
+  test("Agents typed with a capital is lowercased and shows is taken", async () => {
+    signInWithoutSuggestion();
+    answerAvailability();
+    const { screen } = await openHandleStep();
+
+    await userEvent.type(field(screen), "Agents");
+
+    await expect.element(field(screen)).toHaveValue("agents");
+    await expect
+      .element(statusLine(screen))
+      .toHaveTextContent("agents is taken.");
+    await expect.element(continueButton(screen)).toBeDisabled();
+  });
+
+  test("agents-dev and mcpx, which only contain a reserved word, can be had", async () => {
+    signInWithoutSuggestion();
+    const asked = answerAvailability();
+    const { screen } = await openHandleStep();
+
+    for (const handle of ["agents-dev", "mcpx"]) {
+      await field(screen).fill(handle);
+      await expect
+        .element(statusLine(screen))
+        .toHaveTextContent(`${handle} is available.`);
+      await expect.element(continueButton(screen)).toBeEnabled();
+    }
+    expect(asked).toEqual(["agents-dev", "mcpx"]);
+  });
+
   test("a bad format shows the format message and disables Continue", async () => {
     signInWithoutSuggestion();
     const asked = answerAvailability();

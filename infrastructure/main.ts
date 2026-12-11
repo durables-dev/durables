@@ -2,8 +2,8 @@ import { App, S3Backend, TerraformStack, TerraformVariable } from "cdktn";
 import type { Construct } from "constructs";
 import { fileURLToPath } from "node:url";
 import { CloudflareProvider } from "./.gen/providers/cloudflare/provider";
-import { Analytics } from "./src/analytics";
 import { stateBucketName, workerName } from "./src/config";
+import { Crawlers } from "./src/crawlers";
 import { Domain } from "./src/domain";
 import { Migrations } from "./src/migrations";
 import { Storage } from "./src/storage";
@@ -85,7 +85,7 @@ class DurablesStack extends TerraformStack {
       // Cloudflare refuses a custom domain for a Worker with no deployment.
       dependsOn: [worker.deployment],
     });
-    new Analytics(this, "analytics", { accountId, zoneId });
+    new Crawlers(this, "crawlers", { zoneId });
   }
 }
 

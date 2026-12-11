@@ -3,6 +3,7 @@ import {
   test as base,
   expect,
   type APIRequestContext,
+  type APIResponse,
   type BrowserContextOptions,
   type Locator,
   type Page,
@@ -80,7 +81,16 @@ export interface SeededAccount {
   handle: string;
 }
 
+/** A choice a visitor can make on the analytics cookie bar (web: src/lib/analytics/choice.ts). */
+export type AnalyticsChoice = "accepted" | "declined";
+
 interface Fixtures {
+  /**
+   * The analytics choice already stored when a test starts, so the cookie bar doesn't cover
+   * the page. Declined by default. The cookie bar's own tests set it to null and start with
+   * none. It holds whatever storageState a test uses, an empty one included.
+   */
+  analyticsChoice: AnalyticsChoice | null;
   /**
    * Asserts the current page has no WCAG 2.1 A/AA violations. Called on every page a test
    * lands on. It checks the test's page unless given another, such as a second tab.
@@ -170,6 +180,15 @@ interface Fixtures {
    */
   seedVersion: (listing: PublishedListing, version: string) => Promise<string>;
   /**
+   * Gives a listing its chips in local D1, replacing any it had, the way an operator's migration
+   * does. Publishing gives a listing no chips, so a test that expects a chip on a result card or
+   * filters results by one sets them here after publishing.
+   */
+  setChips: (
+    listing: { handle: string; name: string },
+    chips: readonly string[],
+  ) => Promise<void>;
+  /**
    * Publishes several activities through the API, in the order given, as one new publisher of
    * its own, the way publishListing publishes one. At most ten, the publish rate limit.
    */
@@ -187,6 +206,16 @@ interface Fixtures {
    * page's own Copy buttons can write to it.
    */
   readClipboard: () => Promise<string>;
+  /**
+   * Signs the page's browser context in as a new reader, then reads a path through the API as
+   * them until a read limit refuses it, and returns the refusal. The reads are real ones, so no
+   * traffic is waited on and nothing is faked. A signed-in reader is their own client to the
+   * read limits (api: http/read-limit.ts), so the budget used up is this reader's alone. The
+   * worker's publisher and anonymous visitors, whom other tests read as, keep theirs, and
+   * nothing is left to reset. The page then visits as the limited reader until the limit's
+   * minute ends.
+   */
+  reachReadLimit: (path: string) => Promise<APIResponse>;
 }
 
 interface WorkerFixtures {
@@ -210,6 +239,25 @@ const accountPath = "/api/account";
 
 // The API accepts writes only from its own pages, which the browser marks this way.
 const sameOrigin = { "Sec-Fetch-Site": "same-origin" };
+
+/** Where the site keeps the visitor's analytics choice (web: src/lib/analytics/choice.ts, analyticsChoiceStorageKey). */
+export const analyticsChoiceStorageKey = "durables.analytics.choice";
+
+/** The Problem Details type of the read-limit answer (api: http/read-limit.ts, readLimitedType). */
+export const readLimitedType = "https://durables.dev/problems/read-limited";
+
+/** The seconds the read-limit answer says to wait (api: http/read-limit.ts, readLimitRetrySeconds). */
+export const readLimitRetrySeconds = 60;
+
+/** The larger of the two read limits per client per minute, locally (api: wrangler.toml BROWSE_LIMIT). */
+const largestReadLimit = 120;
+
+/**
+ * The most reads reachReadLimit sends before giving up. The limit's window is the wall-clock
+ * minute, so the count can start again once partway through; twice the larger limit, and the
+ * read that is refused, always reaches it.
+ */
+const mostReadsToALimit = 2 * largestReadLimit + 1;
 
 /** The six confirmations a publish carries (packages/schemas: publishConfirmationKeys). */
 const allConfirmations = {
@@ -248,8 +296,8 @@ async function publishAs(
 }
 
 // Seeding writes to the same local D1 and R2 the running Worker reads (ADR 0004). There is no
-// API that creates an account until publishing exists, and none that publishes a later version,
-// so rows and documents are written with Wrangler.
+// API that creates an account until publishing exists, none that publishes a later version, and
+// none that gives a listing chips, so rows and documents are written with Wrangler.
 const apiDirectory = fileURLToPath(new URL("../api", import.meta.url));
 const run = promisify(execFile);
 
@@ -300,7 +348,42 @@ function sqlValue(value: string): string {
   return `'${value}'`;
 }
 
+/**
+ * A list of chip names as a SQL string holding their JSON array. Only known-shaped names reach
+ * the SQL, and this guards that they stay plain: letters, digits, spaces, dots and hyphens.
+ */
+function sqlChips(chips: readonly string[]): string {
+  for (const chip of chips) {
+    if (!/^[a-z0-9 .-]+$/i.test(chip)) {
+      throw new Error(`Refusing to seed an unexpected chip: ${chip}`);
+    }
+  }
+  return `'${JSON.stringify(chips)}'`;
+}
+
 export const test = base.extend<Fixtures, WorkerFixtures>({
+  analyticsChoice: ["declined", { option: true }],
+
+  // Every page in the test's browser context starts with the analytics choice stored, unless
+  // the test has stored one of its own. A test that makes a choice keeps it.
+  context: async ({ context, analyticsChoice }, use) => {
+    if (analyticsChoice !== null) {
+      await context.addInitScript(
+        ([key, choice]) => {
+          try {
+            if (window.localStorage.getItem(key) === null) {
+              window.localStorage.setItem(key, choice);
+            }
+          } catch {
+            // A page with no storage of its own, such as about:blank.
+          }
+        },
+        [analyticsChoiceStorageKey, analyticsChoice] as const,
+      );
+    }
+    await use(context);
+  },
+
   expectAccessible: async ({ page }, use, testInfo) => {
     await use(async (target = page) => {
       const results = await new AxeBuilder({ page: target })
@@ -518,9 +601,18 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
       // The document is written before the row, as publishing does, so the row never points at
       // a missing document.
       await executeSql(
-        `INSERT INTO versions (handle, name, version, title, sdk, integrations, description) SELECT handle, name, ${sqlValue(version)}, title, sdk, integrations, description FROM versions WHERE handle = ${sqlValue(handle)} AND name = ${sqlValue(name)} AND version = ${sqlValue(first)};`,
+        `INSERT INTO versions (handle, name, version, title, sdk, description) SELECT handle, name, ${sqlValue(version)}, title, sdk, description FROM versions WHERE handle = ${sqlValue(handle)} AND name = ${sqlValue(name)} AND version = ${sqlValue(first)};`,
       );
       return later;
+    });
+  },
+
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads the fixtures a fixture needs from this pattern; this one needs none.
+  setChips: async ({}, use) => {
+    await use(async ({ handle, name }, chips) => {
+      await executeSql(
+        `UPDATE listings SET chips = ${sqlChips(chips)} WHERE handle = ${sqlValue(handle)} AND name = ${sqlValue(name)};`,
+      );
     });
   },
 
@@ -567,6 +659,21 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   readClipboard: async ({ context, page }, use) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await use(() => page.evaluate(() => navigator.clipboard.readText()));
+  },
+
+  // The reader is new on every call, so a test that calls it again reads as someone else.
+  reachReadLimit: async ({ page }, use) => {
+    await use(async (path) => {
+      await signInAs(page.request, { name: publisherName });
+      for (let sent = 0; sent < mostReadsToALimit; sent += 1) {
+        const response = await page.request.get(path);
+        if (response.status() === 429) return response;
+        expect(response.status(), await response.text()).toBe(200);
+      }
+      throw new Error(
+        `No read limit refused ${path} in ${mostReadsToALimit} reads.`,
+      );
+    });
   },
 });
 

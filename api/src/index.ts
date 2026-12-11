@@ -3,7 +3,6 @@ import type { ApplyGlobalResponse } from "hono/client";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import { account } from "./accounts/account";
-import { scheduled } from "./accounts/final-deletion";
 import { activities } from "./activities/activities";
 import type { AppEnv } from "./app-env";
 import { auth } from "./auth/auth-middleware";
@@ -19,6 +18,7 @@ import { session } from "./session/session";
 import { signIn } from "./session/sign-in";
 import { sitemap } from "./sitemap/sitemap";
 import { storage } from "./storage/storage-middleware";
+import { createWorker } from "./worker";
 
 /**
  * The API foundation, with no routes: request ID, security headers, the same-origin check on
@@ -72,6 +72,7 @@ export type AppType = ApplyGlobalResponse<
   }
 >;
 
-// The Worker: the app answers requests, and the scheduled handler runs the daily
-// final-deletion job. The app keeps its own type, so AppType is unchanged.
-export default Object.assign(app, { scheduled });
+// The Worker: /mcp goes to the MCP app and every other request to the app above, and the
+// scheduled handler runs the daily final-deletion job (src/worker.ts). The app keeps its own
+// type, so AppType is unchanged and holds nothing of the MCP app.
+export default createWorker(app);

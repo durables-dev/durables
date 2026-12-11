@@ -17,6 +17,7 @@ import type {
   ListingResponse,
   VersionResponse,
 } from "./responses";
+import { freshAddress } from "../http/read-limit-testing";
 
 // Taking an activity out of search and returning it, over HTTP, against the real Worker with
 // real local D1 and R2 (api/CONVENTIONS.md). Each test seeds its own account and listing, and
@@ -70,7 +71,6 @@ const publish = async (handle: string) => {
     title,
     description: document.description,
     sdk: document.facts.sdk,
-    integrations: document.integrations,
   });
   await addVersion(address, "1.1.0", title);
   return { address, word };
@@ -84,7 +84,6 @@ async function addVersion(address: Address, version: string, title: string) {
     ...later,
     title,
     sdk: document.facts.sdk,
-    integrations: [...document.integrations],
     description: document.description,
     publishedAt: nextDate(),
   });
@@ -157,7 +156,10 @@ const returnToSearch = (
   headers?: Record<string, string>,
 ) => send("DELETE", listing, cookie, headers);
 
-const get = (path: string) => exports.default.fetch(`http://localhost${path}`);
+const get = (path: string) =>
+  exports.default.fetch(`http://localhost${path}`, {
+    headers: { "CF-Connecting-IP": freshAddress() },
+  });
 
 /** The removal source stored on the listing row. */
 const storedRemoval = async ({

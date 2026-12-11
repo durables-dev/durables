@@ -1,5 +1,5 @@
 import { env, exports } from "cloudflare:workers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { integrationsFor } from "../checks/integrations";
 import { checkCode } from "../checks/pipeline";
 import { refusalTypes } from "../checks/refusals";
@@ -26,6 +26,7 @@ import type {
   PublishResponse,
   VersionResponse,
 } from "./responses";
+import { freshAddress, waitForRoomInWindow } from "../http/read-limit-testing";
 
 // Publishing over HTTP against the real Worker, with real local D1 and R2 (api/CONVENTIONS.md).
 // Each test signs in as a new publisher, so rate limits and addresses never collide.
@@ -145,7 +146,10 @@ const publish = (
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 
-const get = (path: string) => exports.default.fetch(`http://localhost${path}`);
+const get = (path: string) =>
+  exports.default.fetch(`http://localhost${path}`, {
+    headers: { "CF-Connecting-IP": freshAddress() },
+  });
 
 const addressOf = (handle: string, name: string): Address => ({
   handle,
@@ -239,6 +243,7 @@ describe("POST /api/activities", () => {
         handle,
         name: body.name,
         removedBy: null,
+        chips: [],
         versions: [
           {
             version: "1.0.0",
@@ -341,7 +346,6 @@ describe("POST /api/activities", () => {
       ]);
       expect(await storage().findListing(address)).toMatchObject({
         sdk: "Go",
-        integrations: ["Stripe"],
       });
     });
 
@@ -371,7 +375,6 @@ describe("POST /api/activities", () => {
         title: "Post slack message",
         description: "Posts a message to a Slack channel.",
         sdk: "Python",
-        integrations: ["Slack"],
       });
     });
 
@@ -411,7 +414,6 @@ describe("POST /api/activities", () => {
       ]);
       expect(await storage().findListing(address)).toMatchObject({
         sdk: "PHP",
-        integrations: ["Stripe"],
       });
     });
 
@@ -446,7 +448,6 @@ describe("POST /api/activities", () => {
       ]);
       expect(await storage().findListing(address)).toMatchObject({
         sdk: "Java",
-        integrations: ["Stripe"],
       });
     });
 
@@ -474,7 +475,6 @@ describe("POST /api/activities", () => {
       );
       expect(await storage().findListing(address)).toMatchObject({
         sdk: "Python",
-        integrations: ["Slack"],
       });
       expect(
         await storage().findVersion({ ...address, version: "2.0.0" }),
@@ -499,6 +499,32 @@ describe("POST /api/activities", () => {
         code: postSlackMessage,
         title: "Post slack message",
       });
+    });
+
+    test("gives the new listing no chips, and writes the detected integrations to the document only", async () => {
+      const { cookie, handle } = await newPublisher();
+      const body = publishBody();
+
+      const response = await publish(cookie, body);
+
+      expect(response.status).toBe(201);
+      const address = addressOf(handle, body.name);
+      const listingRow = await env.DB.prepare(
+        "select chips from listings where handle = ? and name = ?",
+      )
+        .bind(handle, body.name)
+        .first<{ chips: string }>();
+      expect(listingRow?.chips).toBe("[]");
+      const versionRow = await env.DB.prepare(
+        "select * from versions where handle = ? and name = ?",
+      )
+        .bind(handle, body.name)
+        .first();
+      expect(versionRow).not.toBeNull();
+      expect(versionRow).not.toHaveProperty("integrations");
+      expect(
+        (await storage().readVersionDocument(address))?.integrations,
+      ).toEqual(["Slack"]);
     });
   });
 
@@ -657,7 +683,6 @@ describe("POST /api/activities", () => {
         version: "1.0.0",
         title: "Owner's activity",
         sdk: "Python",
-        integrations: [],
       });
       const before = await snapshot();
 
@@ -871,6 +896,8 @@ describe("POST /api/activities", () => {
   });
 
   describe("the rate limit", () => {
+    beforeEach(waitForRoomInWindow);
+
     test("answers 429 on a publisher's 11th publish in a minute, and not another publisher's first", async () => {
       const { cookie } = await newPublisher();
       // Refused publishes count too, so nothing has to be written to use up the limit.

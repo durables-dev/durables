@@ -75,11 +75,13 @@ test.describe("as an anonymous visitor", () => {
             name: "Temporal activities, ready to use.",
           }),
         ).toBeVisible();
-        // The legal pages, then GitHub, which is the mark alone and so has no text.
+        // The legal pages, For Agents, then GitHub, which is the mark alone and so has no
+        // text.
         await expect(footer.getByRole("link")).toHaveText([
           "Terms",
           "Privacy",
           "Security",
+          "For Agents",
           "",
         ]);
         await expectAccessible();
@@ -105,6 +107,92 @@ test.describe("as an anonymous visitor", () => {
 
       expect(visited).toEqual(["/", "/terms", "/privacy", "/security"]);
       expect(refused).toEqual([]);
+    },
+  );
+
+  test(
+    "an anonymous visitor reaches the agents page from the home page's link and from the footer of every page that has one, but not from Contribute",
+    { tag: "@journey" },
+    async ({ page, expectAccessible }) => {
+      const main = page.getByRole("main");
+      const agentsHeading = main.getByRole("heading", {
+        level: 1,
+        name: "Durables for coding agents",
+      });
+      const forAgents = page
+        .getByRole("contentinfo")
+        .getByRole("navigation", { name: "Footer" })
+        .getByRole("link", { name: "For Agents", exact: true });
+
+      await test.step("the home page links to it under the headline, beside the two explanations", async () => {
+        await page.goto("/");
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: "Temporal activities, ready to use.",
+          }),
+        ).toBeVisible();
+        await expect(
+          main.getByRole("button", { name: "What is Temporal?" }),
+        ).toBeVisible();
+        await expect(
+          main.getByRole("button", { name: "What is an activity?" }),
+        ).toBeVisible();
+        await expect(
+          main.getByRole("link", {
+            name: "Using with coding agents",
+            exact: true,
+          }),
+        ).toHaveAttribute("href", "/agents");
+      });
+
+      await test.step("the home link opens the agents page, with no dialog", async () => {
+        await main
+          .getByRole("link", { name: "Using with coding agents", exact: true })
+          .click();
+
+        await expect(page).toHaveURL("/agents");
+        await expect(agentsHeading).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expectAccessible();
+      });
+
+      await test.step("on the agents page, the footer marks For Agents as the current page", async () => {
+        await expect(forAgents).toHaveAttribute("aria-current", "page");
+      });
+
+      for (const path of [
+        "/",
+        "/search",
+        "/terms",
+        "/privacy",
+        "/security",
+        "/sign-in",
+      ]) {
+        await test.step(`from ${path}, the footer's For Agents link opens the agents page`, async () => {
+          await page.goto(path);
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await expect(agentsHeading).toHaveCount(0);
+          await expect(forAgents).not.toHaveAttribute("aria-current");
+
+          await forAgents.click();
+
+          await expect(page).toHaveURL("/agents");
+          await expect(agentsHeading).toBeVisible();
+        });
+      }
+
+      await test.step("the Contribute flow has no footer, so no link to it", async () => {
+        await page.goto("/contribute");
+
+        await expect(
+          page.getByRole("heading", { level: 1, name: "New activity" }),
+        ).toBeVisible();
+        await expect(page.getByRole("contentinfo")).toHaveCount(0);
+        await expect(
+          page.getByRole("link", { name: "For Agents" }),
+        ).toHaveCount(0);
+      });
     },
   );
 
@@ -206,7 +294,13 @@ test.describe("as an anonymous visitor", () => {
   test(
     "an activity consumer opens a result's activity page and follows its integration and publisher links back into results",
     { tag: "@journey" },
-    async ({ page, expectAccessible, publishListing, uniqueWord }) => {
+    async ({
+      page,
+      expectAccessible,
+      publishListing,
+      setChips,
+      uniqueWord,
+    }) => {
       const title = `Upload report ${uniqueWord()}`;
       const listing = await publishListing({
         code: sample("typescript"),
@@ -214,6 +308,8 @@ test.describe("as an anonymous visitor", () => {
         name: "report-upload",
         description: "Uploads a CSV report to S3 and returns where it is.",
       });
+      // Publishing gives a listing no chips; an operator's migration gives it Amazon S3.
+      await setChips(listing, ["Amazon S3"]);
       const main = page.getByRole("main");
       const result = main.getByRole("article", { name: title, exact: true });
       const about = page.getByRole("region", { name: "About" });
@@ -258,12 +354,12 @@ test.describe("as an anonymous visitor", () => {
           .getByRole("link", { name: "Amazon S3", exact: true })
           .click();
 
-        await expect(page).toHaveURL("/search?integration=Amazon+S3");
+        await expect(page).toHaveURL("/search?chip=Amazon+S3");
         await expect(
           page
             .getByRole("complementary", { name: "Filters" })
-            .getByRole("group", { name: "Integrates with" })
-            .getByRole("button", { name: "Amazon S3" }),
+            .getByRole("group", { name: "Data and storage", exact: true })
+            .getByRole("button", { name: "Amazon S3", exact: true }),
         ).toHaveAttribute("aria-pressed", "true");
         await expect(main.getByText(/ · sorted by /)).toHaveText(
           /^[\d,]+ activit(y|ies) · sorted by newest$/,
@@ -773,6 +869,7 @@ for (const journey of sdkJourneys) {
       page,
       expectAccessible,
       signIn,
+      setChips,
       uniqueHandle,
       uniqueWord,
       paste,
@@ -877,6 +974,14 @@ for (const journey of sdkJourneys) {
         ).toContainText(`${address} is live.`);
       });
 
+      if (journey.integration !== undefined) {
+        const { integration } = journey;
+        await test.step(`a release gives the listing its ${integration} chip`, async () => {
+          // Publishing gives a listing no chips; an operator's migration gives them.
+          await setChips({ handle, name: journey.name }, [integration]);
+        });
+      }
+
       await test.step(`choose the ${journey.sdk} chip in search and see the activity listed`, async () => {
         await page.goto(`/search?q=${word}`);
         await expect(resultCard).toBeVisible();
@@ -900,7 +1005,14 @@ for (const journey of sdkJourneys) {
             hasNot: page.getByText(journey.sdk, { exact: true }),
           }),
         ).toHaveCount(0);
-        if (journey.integration !== undefined) {
+        if (journey.integration === undefined) {
+          await expect(
+            resultCard.getByText("Filters", { exact: true }),
+          ).toHaveCount(0);
+        } else {
+          await expect(
+            resultCard.getByText("Filters", { exact: true }),
+          ).toBeVisible();
           await expect(
             resultCard.getByRole("link", {
               name: journey.integration,
@@ -925,7 +1037,7 @@ for (const journey of sdkJourneys) {
         const about = page.getByRole("region", { name: "About" });
         const terms = ["SDK", "Dependencies", "Published", "License"];
         if (journey.integration !== undefined) {
-          terms.splice(1, 0, "Integrates with");
+          terms.splice(1, 0, "Filters");
         }
         await expect(about.getByRole("term")).toHaveText(terms);
         await expect(about.getByRole("definition").first()).toHaveText(
@@ -2652,6 +2764,854 @@ test.describe("a consumer viewing a deprecated and removed activity", () => {
         await expect(removedNotice(page)).toHaveText(removedNoticeText);
         await expect(deprecatedNotice(page)).toHaveCount(0);
         await expectNoPublisherControls();
+        await expectAccessible();
+      });
+    },
+  );
+});
+
+test.describe("browsing by category", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test(
+    "an activity consumer chooses a home tile, narrows its results with filters, and follows an activity's filter back into results",
+    { tag: "@journey" },
+    async ({
+      page,
+      expectAccessible,
+      publishListings,
+      setChips,
+      uniqueWord,
+    }) => {
+      const word = uniqueWord();
+      const python = sample("python");
+      // Six activities by one publisher, each titled with the test's word so a search for it
+      // finds these and nothing else. Two are under Payments, and one has no chips at all.
+      const refund = {
+        code: sample("dotnet"),
+        title: `Refund payment ${word}`,
+        name: "payment-refund",
+        description: "Refunds a Stripe payment and returns the refund.",
+      };
+      const charge = {
+        code: python,
+        title: `Charge and notify ${word}`,
+        name: "charge-notify",
+        description: "Takes a Stripe payment and posts the receipt to Slack.",
+      };
+      const notify = {
+        code: python,
+        title: `Poll and notify ${word}`,
+        name: "poll-notify",
+        description: "Polls a job until it ends and posts the result to Slack.",
+      };
+      const approval = {
+        code: sample("python-no-configuration"),
+        title: `Wait for approval ${word}`,
+        name: "wait-approval",
+        description: "Waits until a person approves the request.",
+      };
+      const upload = {
+        code: sample("typescript"),
+        title: `Upload report ${word}`,
+        name: "report-upload",
+        description: "Uploads a CSV report to S3 and returns where it is.",
+      };
+      const plain = {
+        code: python,
+        title: `Format date ${word}`,
+        name: "format-date",
+        description: "Formats a date for a person to read.",
+      };
+      const published = await publishListings([
+        refund,
+        charge,
+        notify,
+        approval,
+        upload,
+        plain,
+      ]);
+      const [refundListing, chargeListing, notifyListing, approvalListing] =
+        published;
+      const uploadListing = published[4];
+      if (
+        refundListing === undefined ||
+        chargeListing === undefined ||
+        notifyListing === undefined ||
+        approvalListing === undefined ||
+        uploadListing === undefined
+      ) {
+        throw new Error("Six activities were not published.");
+      }
+      // Publishing gives a listing no chips; an operator's migration gives them. The last
+      // listing keeps none.
+      await setChips(refundListing, ["Stripe"]);
+      await setChips(chargeListing, ["Slack", "Stripe"]);
+      await setChips(notifyListing, ["Slack", "Polling"]);
+      await setChips(approvalListing, ["Approval"]);
+      await setChips(uploadListing, ["Amazon S3"]);
+
+      const main = page.getByRole("main");
+      const searchBox = page.getByRole("searchbox", {
+        name: "Search activities",
+      });
+      const sidebar = page.getByRole("complementary", { name: "Filters" });
+      const cards = main.getByRole("article");
+      const countLine = main.getByText(/ · sorted by /);
+      const pill = main.getByRole("button", { name: "Remove Payments" });
+      const card = (title: string) =>
+        main.getByRole("article", { name: title, exact: true });
+      const chip = (group: string, name: string) =>
+        sidebar
+          .getByRole("group", { name: group, exact: true })
+          .getByRole("button", { name, exact: true });
+      const clear = (count: number) =>
+        sidebar.getByRole("button", { name: `Clear (${count})` });
+
+      /** The cards show exactly these activities, in any order. */
+      async function expectResults(...titles: string[]) {
+        await expect(countLine).toHaveText(
+          `${titles.length} ${titles.length === 1 ? "activity" : "activities"} · sorted by relevance`,
+        );
+        await expect(cards).toHaveCount(titles.length);
+        for (const title of titles) {
+          await expect(card(title)).toBeVisible();
+        }
+      }
+
+      /** Scrolls to the last card, as a consumer does to load the next batch, until the target shows. */
+      async function scrollUntil(target: Locator) {
+        await expect(async () => {
+          await cards.last().scrollIntoViewIfNeeded();
+          await expect(target).toBeVisible({ timeout: 1_000 });
+        }).toPass();
+      }
+
+      const categoryNames = [
+        "AI models",
+        "Data and storage",
+        "Messaging",
+        "Payments",
+        "Workflow patterns",
+      ];
+
+      await test.step("the home page shows five category tiles, and Payments opens its results", async () => {
+        await page.goto("/");
+        const tiles = page.getByRole("region", { name: "Browse by category" });
+        await expect(tiles.getByRole("link")).toHaveText(categoryNames);
+        await expectAccessible();
+
+        await tiles
+          .getByRole("link", { name: "Payments", exact: true })
+          .click();
+
+        await expect(page).toHaveURL("/search?category=Payments");
+      });
+
+      await test.step("the results show listings with a Payments chip, no chip is on, and the pill shows", async () => {
+        await expect(
+          main.getByRole("heading", { level: 1, name: "Search" }),
+        ).toBeVisible();
+        await expect(countLine).toHaveText(
+          /^[\d,]+ activit(y|ies) · sorted by newest$/,
+        );
+        // Newest first, and published moments ago.
+        await scrollUntil(card(charge.title));
+        await scrollUntil(card(refund.title));
+        // Stripe is the only chip under Payments, so every card shown carries it.
+        await expect(
+          cards.filter({
+            hasNot: page.getByRole("link", { name: "Stripe", exact: true }),
+          }),
+        ).toHaveCount(0);
+        // The headings with their chips, and only Any pressed among them.
+        for (const name of categoryNames) {
+          await expect(
+            sidebar
+              .getByRole("group", { name, exact: true })
+              .getByRole("button")
+              .first(),
+          ).toBeVisible();
+        }
+        await expect(
+          sidebar.getByRole("group", { name: "Integrates with" }),
+        ).toHaveCount(0);
+        await expect(sidebar.getByRole("button", { pressed: true })).toHaveText(
+          ["Any"],
+        );
+        await expect(pill).toHaveText("Payments ×");
+        await expect(clear(1)).toBeVisible();
+        await expectAccessible();
+      });
+
+      await test.step("search words narrow the category to this test's two Payments listings", async () => {
+        await searchBox.fill(word);
+        await searchBox.press("Enter");
+
+        await expect(page).toHaveURL(`/search?q=${word}&category=Payments`);
+        await expectResults(refund.title, charge.title);
+        await expect(pill).toBeVisible();
+      });
+
+      await test.step("turning a chip on hides the pill and replaces the category, and turning it off brings the pill back", async () => {
+        await chip("Workflow patterns", "Polling").click();
+
+        await expect(page).toHaveURL(
+          `/search?q=${word}&chip=Polling&category=Payments`,
+        );
+        await expectResults(notify.title);
+        await expect(pill).toHaveCount(0);
+        await expect(clear(2)).toBeVisible();
+        await expectAccessible();
+
+        await chip("Workflow patterns", "Polling").click();
+
+        await expect(page).toHaveURL(`/search?q=${word}&category=Payments`);
+        await expectResults(refund.title, charge.title);
+        await expect(pill).toHaveText("Payments ×");
+        await expect(clear(1)).toBeVisible();
+      });
+
+      await test.step("chips under one heading widen the results, and a chip under a second heading narrows them", async () => {
+        await chip("Workflow patterns", "Polling").click();
+        await expectResults(notify.title);
+
+        await chip("Workflow patterns", "Approval").click();
+
+        await expectResults(notify.title, approval.title);
+
+        await chip("Messaging", "Slack").click();
+
+        await expect(page).toHaveURL(
+          `/search?q=${word}&chip=Polling&chip=Approval&chip=Slack&category=Payments`,
+        );
+        await expectResults(notify.title);
+        await expect(pill).toHaveCount(0);
+        await expect(clear(4)).toBeVisible();
+      });
+
+      await test.step("Clear removes the chips and the category and keeps the search words", async () => {
+        await clear(4).click();
+
+        await expect(page).toHaveURL(`/search?q=${word}`);
+        await expect(searchBox).toHaveValue(word);
+        await expect(sidebar.getByRole("button", { pressed: true })).toHaveText(
+          ["Any"],
+        );
+        await expect(pill).toHaveCount(0);
+        await expect(
+          sidebar.getByRole("button", { name: /^Clear/ }),
+        ).toHaveCount(0);
+        // Every listing shows again, the one with no chips included.
+        await expectResults(
+          refund.title,
+          charge.title,
+          notify.title,
+          approval.title,
+          upload.title,
+          plain.title,
+        );
+        await expectAccessible();
+      });
+
+      await test.step("a card's Filters line opens results for that chip and keeps the words and the SDK", async () => {
+        await chip("Temporal SDK", "Python").click();
+        await expectResults(
+          charge.title,
+          notify.title,
+          approval.title,
+          plain.title,
+        );
+
+        await card(charge.title)
+          .getByRole("link", { name: "Slack", exact: true })
+          .click();
+
+        await expect(page).toHaveURL(`/search?q=${word}&sdk=Python&chip=Slack`);
+        await expect(searchBox).toHaveValue(word);
+        await expect(chip("Temporal SDK", "Python")).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        await expect(chip("Messaging", "Slack")).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        await expectResults(charge.title, notify.title);
+        await expectAccessible();
+      });
+
+      await test.step("an activity page shows its Filters row", async () => {
+        await card(notify.title).getByRole("link", { name: "View" }).click();
+
+        await expect(page).toHaveURL(`/${notifyListing.address}`);
+        await expect(
+          main.getByRole("heading", { level: 1, name: notify.title }),
+        ).toBeVisible();
+        const about = page.getByRole("region", { name: "About" });
+        await expect(about.getByRole("term")).toContainText(["Filters"]);
+        await expect(
+          about.getByRole("link", { name: "Slack", exact: true }),
+        ).toBeVisible();
+        await expect(
+          about.getByRole("link", { name: "Polling", exact: true }),
+        ).toBeVisible();
+        await expectAccessible();
+
+        await about.getByRole("link", { name: "Polling", exact: true }).click();
+      });
+
+      await test.step("a chip in the Filters row opens results for that chip alone", async () => {
+        await expect(page).toHaveURL("/search?chip=Polling");
+        await expect(searchBox).toHaveValue("");
+        await expect(sidebar.getByRole("button", { pressed: true })).toHaveText(
+          ["Any", "Polling"],
+        );
+        await expect(pill).toHaveCount(0);
+        await expect(countLine).toHaveText(
+          /^[\d,]+ activit(y|ies) · sorted by newest$/,
+        );
+        await scrollUntil(card(notify.title));
+        await expect(
+          cards.filter({
+            hasNot: page.getByRole("link", { name: "Polling", exact: true }),
+          }),
+        ).toHaveCount(0);
+        await expectAccessible();
+      });
+    },
+  );
+});
+
+test.describe("reading at a normal pace", () => {
+  test(
+    "an activity consumer browses, searches and opens several activities at a normal pace and never sees a limit message",
+    { tag: "@journey" },
+    async ({ page, expectAccessible, publishListings, signIn, uniqueWord }) => {
+      const word = uniqueWord();
+      // Four activities by one publisher, each titled with the test's word so a search for it
+      // finds these and nothing else.
+      const activities = [
+        {
+          code: sample("python"),
+          title: `Post slack message ${word}`,
+          name: "slack-message",
+          description:
+            "Posts a message to a Slack channel and returns its reference.",
+        },
+        {
+          code: sample("typescript"),
+          title: `Upload report ${word}`,
+          name: "report-upload",
+          description: "Uploads a CSV report to S3 and returns where it is.",
+        },
+        {
+          code: sample("dotnet"),
+          title: `Refund payment ${word}`,
+          name: "payment-refund",
+          description: "Refunds a Stripe payment and returns the refund.",
+        },
+        {
+          code: sample("go"),
+          title: `Archive report ${word}`,
+          name: "report-archive",
+          description: "Archives a CSV report in S3 and returns where it is.",
+        },
+      ];
+      const published = await publishListings(activities);
+      // The consumer is a reader of their own, so no other test's reads count towards their
+      // limits and every read counted here is one this journey made.
+      await signIn({ name: publisherName });
+      // Every read the API refused for a limit, whether or not the page showed it.
+      const refused: string[] = [];
+      page.on("response", (response) => {
+        if (response.status() === 429) refused.push(response.url());
+      });
+
+      const main = page.getByRole("main");
+      const searchBox = page.getByRole("searchbox", {
+        name: "Search activities",
+      });
+      const sidebar = page.getByRole("complementary", { name: "Filters" });
+      const cards = main.getByRole("article");
+      const countLine = main.getByText(/ · sorted by /);
+      const sdkChip = (name: string) =>
+        sidebar
+          .getByRole("group", { name: "Temporal SDK", exact: true })
+          .getByRole("button", { name, exact: true });
+
+      /** Neither page's limit message shows, nor its countdown button. */
+      async function expectNoLimitMessage() {
+        await expect(
+          page.getByRole("heading", { name: /^Too many / }),
+        ).toHaveCount(0);
+        await expect(
+          page.getByRole("button", { name: /^Try again/ }),
+        ).toHaveCount(0);
+      }
+
+      await test.step("browse every activity from the home page", async () => {
+        await page.goto("/");
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: "Temporal activities, ready to use.",
+          }),
+        ).toBeVisible();
+        await expectAccessible();
+
+        await page.getByRole("link", { name: "Explore All" }).click();
+
+        await expect(page).toHaveURL("/search");
+        await expect(countLine).toHaveText(
+          /^[\d,]+ activit(y|ies) · sorted by newest$/,
+        );
+        await expect(cards.first()).toBeVisible();
+        await expectNoLimitMessage();
+      });
+
+      await test.step("narrow the results to one SDK, then to every SDK again", async () => {
+        await sdkChip("Python").click();
+
+        await expect(page).toHaveURL("/search?sdk=Python");
+        await expect(sdkChip("Python")).toHaveAttribute("aria-pressed", "true");
+        await expect(cards.first()).toBeVisible();
+        await expectNoLimitMessage();
+
+        await sdkChip("Any").click();
+
+        await expect(page).toHaveURL("/search");
+        await expect(cards.first()).toBeVisible();
+        await expectNoLimitMessage();
+      });
+
+      await test.step("search for the word and see the four activities", async () => {
+        await searchBox.fill(word);
+        await searchBox.press("Enter");
+
+        await expect(page).toHaveURL(`/search?q=${word}`);
+        await expect(countLine).toHaveText(
+          "4 activities · sorted by relevance",
+        );
+        await expect(cards).toHaveCount(4);
+        await expectNoLimitMessage();
+        await expectAccessible();
+      });
+
+      for (const [index, activity] of activities.entries()) {
+        await test.step(`open "${activity.title}" from its card, then go back to the results`, async () => {
+          await main
+            .getByRole("article", { name: activity.title, exact: true })
+            .getByRole("link", { name: "View" })
+            .click();
+
+          await expect(page).toHaveURL(`/${published[index]?.address ?? ""}`);
+          await expect(
+            main.getByRole("heading", { level: 1, name: activity.title }),
+          ).toBeVisible();
+          await expect(
+            main.getByText(activity.description, { exact: true }),
+          ).toBeVisible();
+          await expectNoLimitMessage();
+          await expectAccessible();
+
+          await page.goBack();
+
+          await expect(page).toHaveURL(`/search?q=${word}`);
+          await expect(cards).toHaveCount(4);
+          await expectNoLimitMessage();
+        });
+      }
+
+      await test.step("open the first activity a second time", async () => {
+        const [first] = activities;
+        if (first === undefined) throw new Error("No activity to open.");
+        await main
+          .getByRole("article", { name: first.title, exact: true })
+          .getByRole("link", { name: first.title, exact: true })
+          .click();
+
+        await expect(
+          main.getByRole("heading", { level: 1, name: first.title }),
+        ).toBeVisible();
+        await expectNoLimitMessage();
+      });
+
+      // No read was refused along the way, on screen or behind it.
+      expect(refused).toEqual([]);
+    },
+  );
+});
+
+test.describe("reading what analytics collects", () => {
+  // The legal pages are for anyone, so every journey here is an anonymous visitor.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  // Open the home page, then follow the footer's link to a legal page.
+  async function openFromFooter(page: Page, name: "Privacy" | "Security") {
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Temporal activities, ready to use.",
+      }),
+    ).toBeVisible();
+    await page
+      .getByRole("contentinfo")
+      .getByRole("navigation", { name: "Footer" })
+      .getByRole("link", { name, exact: true })
+      .click();
+
+    await expect(page).toHaveURL(`/${name.toLowerCase()}`);
+    await expect(
+      page.getByRole("main").getByRole("heading", { level: 1, name }),
+    ).toBeVisible();
+  }
+
+  // The "If you visit" bullet that holds the Google Analytics wording.
+  function analyticsBullet(page: Page) {
+    return page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ hasText: "Google Analytics" });
+  }
+
+  test(
+    "a visitor opens the Privacy page from the footer and reads that Google receives the analytics data, with no mention of Cloudflare Web Analytics",
+    { tag: "@journey" },
+    async ({ page, expectAccessible }) => {
+      const main = page.getByRole("main");
+
+      await test.step("follow the footer's Privacy link from the home page", async () => {
+        await openFromFooter(page, "Privacy");
+        await expectAccessible();
+      });
+
+      await test.step("If you visit names Google as the recipient, beside the hosting and server log bullets", async () => {
+        await expect(
+          main.getByRole("heading", { level: 2, name: "If you visit" }),
+        ).toBeVisible();
+        await expect(analyticsBullet(page)).toHaveCount(1);
+        await expect(analyticsBullet(page)).toContainText(
+          "If you accept analytics cookies, Durables uses Google Analytics to see how the site is used, and Google receives that data.",
+        );
+        await expect(
+          main
+            .getByRole("listitem")
+            .filter({ hasText: "hosted on Cloudflare" }),
+        ).toBeVisible();
+        await expect(
+          main
+            .getByRole("listitem")
+            .filter({ hasText: "short-lived logs of requests" }),
+        ).toBeVisible();
+      });
+
+      await test.step("Cloudflare Web Analytics and the no-third-party-scripts line are gone", async () => {
+        await expect(main).not.toContainText("Cloudflare Web Analytics");
+        await expect(main).not.toContainText(
+          "No other third-party scripts, fonts or images are loaded on any page.",
+        );
+      });
+    },
+  );
+
+  test(
+    "a visitor reads on the Privacy page what is recorded about a visit, that cookies are set only after accepting, and that Google Analytics keeps the data for 2 months",
+    { tag: "@journey" },
+    async ({ page, expectAccessible }) => {
+      const main = page.getByRole("main");
+      const bullet = analyticsBullet(page);
+
+      await test.step("follow the footer's Privacy link from the home page", async () => {
+        await openFromFooter(page, "Privacy");
+        await expectAccessible();
+      });
+
+      await test.step("the analytics bullet lists what is recorded for each page, never the search words", async () => {
+        await expect(bullet).toContainText(
+          "For each page you view, it records the page's address, a fixed name for the page, and the site you came from.",
+        );
+        await expect(bullet).toContainText(
+          "On search and browse pages the address includes the category, SDKs, filters and publisher you chose, but never the words you searched for.",
+        );
+        await expect(bullet).toContainText(
+          "When you choose a category on the home page, it records which one.",
+        );
+        await expect(bullet).toContainText(
+          "Durables sets no user ID, and Google signals and ad personalization are off.",
+        );
+      });
+
+      await test.step("it says cookies are set only after accepting, nothing is sent before, and where to change the choice", async () => {
+        await expect(bullet).toContainText(
+          "Nothing is loaded from Google, and nothing is sent, until you accept. Google Analytics sets its cookies only after you accept.",
+        );
+        await expect(bullet).toContainText(
+          "change your choice at any time under “Your choices” on this page.",
+        );
+        await expect(
+          main.getByRole("heading", { level: 2, name: "Your choices" }),
+        ).toBeVisible();
+      });
+
+      await test.step("How long it's kept says Google Analytics keeps the data for 2 months, and what that covers", async () => {
+        await expect(
+          main.getByRole("heading", { level: 2, name: "How long it's kept" }),
+        ).toBeVisible();
+        const retention = main.getByText(
+          "Google Analytics keeps this data for 2 months.",
+        );
+        await expect(retention).toBeVisible();
+        await expect(retention).toContainText(
+          "That covers the data linked to the cookie in your browser",
+        );
+
+        // The retention line sits in "How long it's kept": after its heading, before the next.
+        // The headings are matched as whole lines, because the analytics bullet names both.
+        const lines = (await main.innerText())
+          .split("\n")
+          .map((line) => line.trim());
+        const kept = lines.indexOf("How long it's kept");
+        const retained = lines.findIndex((line) =>
+          line.startsWith("Google Analytics keeps this data for 2 months."),
+        );
+        const choices = lines.indexOf("Your choices");
+        expect(kept).toBeGreaterThan(-1);
+        expect(retained).toBeGreaterThan(kept);
+        expect(choices).toBeGreaterThan(retained);
+      });
+    },
+  );
+
+  test(
+    "a visitor opens the Security page from the footer and reads that scripts and requests come only from Durables and, after accepting, Google Analytics",
+    { tag: "@journey" },
+    async ({ page, expectAccessible }) => {
+      const main = page.getByRole("main");
+
+      await test.step("follow the footer's Security link from the home page", async () => {
+        await openFromFooter(page, "Security");
+        await expectAccessible();
+      });
+
+      await test.step("the security policy bullet names Durables and Google Analytics, not Cloudflare analytics", async () => {
+        await expect(
+          main
+            .getByRole("listitem")
+            .filter({ hasText: "content security policy" }),
+        ).toHaveText(
+          "Every page carries a strict content security policy: scripts and requests may come only from Durables itself and, once you accept analytics cookies, Google Analytics.",
+        );
+        await expect(main).not.toContainText("Cloudflare analytics");
+      });
+    },
+  );
+});
+
+test.describe("loading no Cloudflare analytics", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test(
+    "a visitor opens the home, results and Privacy pages and none of them loads the Cloudflare beacon",
+    { tag: "@journey" },
+    async ({ page, expectAccessible }) => {
+      // Every request to Cloudflare Web Analytics' hosts: the beacon script and its collection
+      // endpoint. Each is recorded and stopped before it leaves, so the test never reaches
+      // another origin.
+      const toCloudflare: string[] = [];
+      await page.route(
+        (url) =>
+          url.hostname === "cloudflareinsights.com" ||
+          url.hostname.endsWith(".cloudflareinsights.com"),
+        async (route) => {
+          toCloudflare.push(route.request().url());
+          await route.abort();
+        },
+      );
+
+      // A script has no role, label or text, so the beacon is found by its source and its
+      // data attribute.
+      const beacon = page.locator(
+        "script[src*='cloudflareinsights.com'], script[data-cf-beacon]",
+      );
+      const main = page.getByRole("main");
+
+      const pages = [
+        { path: "/", heading: "Temporal activities, ready to use." },
+        { path: "/search", heading: "Search" },
+        { path: "/privacy", heading: "Privacy" },
+      ];
+      for (const { path, heading } of pages) {
+        await test.step(`open ${path} and find no beacon on it`, async () => {
+          await page.goto(path);
+
+          await expect(
+            main.getByRole("heading", { level: 1, name: heading }),
+          ).toBeVisible();
+          await expect(beacon).toHaveCount(0);
+          await expectAccessible();
+        });
+      }
+
+      // Nothing was asked of Cloudflare's beacon hosts on any page.
+      expect(toCloudflare).toEqual([]);
+    },
+  );
+});
+
+test.describe("choosing whether to allow analytics", () => {
+  // A first visit: an anonymous visitor with no analytics choice stored, so the bar shows.
+  test.use({
+    analyticsChoice: null,
+    storageState: { cookies: [], origins: [] },
+  });
+
+  test(
+    "a visitor declines analytics on the cookie bar, sees that choice on the Privacy page, accepts there, then withdraws",
+    { tag: "@journey" },
+    async ({ page, context, expectAccessible }) => {
+      const main = page.getByRole("main");
+      const cookieBar = page.getByRole("region", { name: "Analytics cookies" });
+      // The Privacy page's choice panel: a group named by its current-choice line, holding
+      // that line, then Decline and Accept.
+      const choicePanel = main.getByRole("group", { name: /^Analytics: / });
+      const choiceLine = choicePanel.getByRole("status");
+      const choiceButtons = choicePanel.getByRole("button");
+      const pressedChoice = choicePanel.getByRole("button", { pressed: true });
+
+      async function expectHeading(name: string) {
+        await expect(
+          main.getByRole("heading", { level: 1, name }),
+        ).toBeVisible();
+      }
+
+      // Google Analytics' cookies all begin `_g`: `_ga`, `_ga_<container>`, `_gid`, `_gat`.
+      async function googleCookieNames() {
+        const cookies = await context.cookies();
+        return cookies
+          .map((cookie) => cookie.name)
+          .filter((name) => name.startsWith("_g"));
+      }
+
+      // A mark left on the page's window. A reload starts a new window without it, so the mark
+      // still being there shows the choice changed in place.
+      async function markThisPage() {
+        await page.evaluate(() => {
+          (window as Window & { e2eSamePage?: true }).e2eSamePage = true;
+        });
+      }
+      async function isStillTheMarkedPage() {
+        return page.evaluate(
+          () =>
+            (window as Window & { e2eSamePage?: true }).e2eSamePage === true,
+        );
+      }
+
+      await test.step("open the home page on a first visit and see the cookie bar", async () => {
+        await page.goto("/");
+
+        await expectHeading("Temporal activities, ready to use.");
+        await expect(cookieBar).toBeVisible();
+        await expect(cookieBar.getByRole("button")).toHaveText([
+          "Decline",
+          "Accept",
+        ]);
+        await expectAccessible();
+      });
+
+      await test.step("decline on the bar, and the bar closes", async () => {
+        await cookieBar.getByRole("button", { name: "Decline" }).click();
+
+        await expect(cookieBar).toHaveCount(0);
+        expect(await googleCookieNames()).toEqual([]);
+        await expectAccessible();
+      });
+
+      await test.step("reload, and the bar stays closed", async () => {
+        await page.reload();
+
+        await expectHeading("Temporal activities, ready to use.");
+        await expect(cookieBar).toHaveCount(0);
+        expect(await googleCookieNames()).toEqual([]);
+        await expectAccessible();
+      });
+
+      await test.step("open another page, and the bar stays closed", async () => {
+        await page.goto("/terms");
+
+        await expectHeading("Terms");
+        await expect(cookieBar).toHaveCount(0);
+        expect(await googleCookieNames()).toEqual([]);
+        await expectAccessible();
+      });
+
+      await test.step("follow the footer's Privacy link and see the declined choice", async () => {
+        await page
+          .getByRole("contentinfo")
+          .getByRole("navigation", { name: "Footer" })
+          .getByRole("link", { name: "Privacy" })
+          .click();
+
+        await expect(page).toHaveURL("/privacy");
+        await expectHeading("Privacy");
+        await expect(cookieBar).toHaveCount(0);
+        await expect(choiceLine).toHaveText(
+          "Analytics: you've declined Google Analytics.",
+        );
+        await expect(choiceButtons).toHaveText(["Decline", "Accept"]);
+        await expect(pressedChoice).toHaveText(["Decline"]);
+        await expectAccessible();
+      });
+
+      await test.step("accept on the Privacy page, and the line and pressed button change without a reload", async () => {
+        await markThisPage();
+
+        await choicePanel.getByRole("button", { name: "Accept" }).click();
+
+        await expect(choiceLine).toHaveText(
+          "Analytics: you've accepted Google Analytics.",
+        );
+        await expect(pressedChoice).toHaveText(["Accept"]);
+        await expect(page).toHaveURL("/privacy");
+        expect(await isStillTheMarkedPage()).toBe(true);
+        await expect(cookieBar).toHaveCount(0);
+        await expectAccessible();
+      });
+
+      await test.step("open another page, and the bar stays closed", async () => {
+        await page.goto("/");
+
+        await expectHeading("Temporal activities, ready to use.");
+        await expect(cookieBar).toHaveCount(0);
+        await expectAccessible();
+      });
+
+      await test.step("come back to the Privacy page and see the accepted choice", async () => {
+        await page.goto("/privacy");
+
+        await expectHeading("Privacy");
+        await expect(cookieBar).toHaveCount(0);
+        await expect(choiceLine).toHaveText(
+          "Analytics: you've accepted Google Analytics.",
+        );
+        await expect(pressedChoice).toHaveText(["Accept"]);
+        await expectAccessible();
+      });
+
+      await test.step("decline on the Privacy page to withdraw, and the line and pressed button change without a reload", async () => {
+        await markThisPage();
+
+        await choicePanel.getByRole("button", { name: "Decline" }).click();
+
+        await expect(choiceLine).toHaveText(
+          "Analytics: you've declined Google Analytics.",
+        );
+        await expect(pressedChoice).toHaveText(["Decline"]);
+        await expect(page).toHaveURL("/privacy");
+        expect(await isStillTheMarkedPage()).toBe(true);
+        await expect(cookieBar).toHaveCount(0);
+        expect(await googleCookieNames()).toEqual([]);
         await expectAccessible();
       });
     },

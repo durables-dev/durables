@@ -8,7 +8,7 @@ Durables runs on Cloudflare's developer platform: the API and the website as Wor
 
 ## Why
 
-Durables is a free community site with no income, so running costs must stay low. Cloudflare's allowances cover a site of this size for little or nothing, DNS and email forwarding for `durables.dev` are already there, and analytics (ADR 0009) comes from the same account. The paid plan is chosen over the free plan because free-plan limits stop serving when exceeded; a traffic spike must cost a little money, not take the site down.
+Durables is a free community site with no income, so running costs must stay low. Cloudflare's allowances cover a site of this size for little or nothing, DNS and email forwarding for `durables.dev` are already there, and analytics (ADR 0009) came from the same account. _Analytics moved to Google Analytics in ADR 0017._ The paid plan is chosen over the free plan because free-plan limits stop serving when exceeded; a traffic spike must cost a little money, not take the site down.
 
 ## Consequences
 

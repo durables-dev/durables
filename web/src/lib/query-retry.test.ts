@@ -2,15 +2,31 @@ import { DetailedError } from "hono/client";
 import { expect, test } from "vitest";
 import { retryQuery } from "./query-retry";
 
-function apiError(status: number) {
+function apiError(status: number, type = "about:blank") {
   return new DetailedError(`${String(status)} Error`, {
     statusCode: status,
     detail: {
-      data: { type: "about:blank", title: "Error", status },
+      data: { type, title: "Error", status },
       statusText: "Error",
     },
   });
 }
+
+test("a read limit's 429 is never tried again", () => {
+  expect(
+    retryQuery(0, apiError(429, "https://durables.dev/problems/read-limited")),
+  ).toBe(false);
+});
+
+test("a 429 of any other type is never tried again", () => {
+  expect(retryQuery(0, apiError(429))).toBe(false);
+  expect(
+    retryQuery(
+      0,
+      apiError(429, "https://durables.dev/problems/publish-limited"),
+    ),
+  ).toBe(false);
+});
 
 test("a 404 is never tried again", () => {
   expect(retryQuery(0, apiError(404))).toBe(false);

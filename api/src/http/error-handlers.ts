@@ -21,7 +21,7 @@ export const notFound: NotFoundHandler = (c) =>
  */
 export const onError: ErrorHandler<AppEnv> = (error, c) => {
   if (error instanceof ProblemError) {
-    return problemResponse(c, error.problem);
+    return problemResponse(c, error.problem, error.headers);
   }
   if (error instanceof HTTPException && isClientError(error.status)) {
     return problemResponse(c, problem({ status: error.status }));

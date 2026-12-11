@@ -142,7 +142,7 @@ test("the version carries wrangler.toml's compatibility date and bindings (ADR 0
   );
 });
 
-test("the Worker answers the API and the sitemap before the site's assets", () => {
+test("the Worker answers the API, the sitemap and the MCP server before the site's assets", () => {
   const stack = JSON.parse(synthWorker()) as {
     resource: {
       cloudflare_worker_version: Record<
@@ -157,6 +157,8 @@ test("the Worker answers the API and the sitemap before the site's assets", () =
   expect(config.assets.config.run_worker_first).toEqual([
     "/api/*",
     "/sitemap.xml",
+    "/mcp",
+    "/mcp/server-card",
   ]);
 });
 

@@ -24,8 +24,8 @@ The rules for working in `web/`: the React site, built with Vite to static asset
 
 - **By feature.** `src/features/<name>/` holds everything one area needs: its route module, components, hooks, queries and CSS modules. Features are `home`, `search`, `activity`, `contribute`, `account` and `legal`; add one only for a new area.
 - `src/components/` holds shared primitives (button, code block, dialog, field). A component moves here only once a second feature needs it.
-- `src/lib/` holds shared non-UI code: the API client, Problem Details handling, the Shiki highlighter.
-- `src/app/` holds the router and the providers. `src/styles/` holds `tokens.css` and `global.css`.
+- `src/lib/` holds shared non-UI code: the API client, Problem Details handling, the Shiki highlighter, and the analytics module with the visitor's stored consent choice (`src/lib/analytics/`, ADR 0017).
+- `src/app/` holds the router, the providers, the page frame and the consent bar. The page frame draws the bar on every page except `/privacy`. The Privacy page's choice panel lives in `legal` and reads and writes the choice through `@/lib/analytics`. `src/styles/` holds `tokens.css` and `global.css`.
 - **A feature never imports from another feature.** It imports from `@/components`, `@/lib` and `@/app` only. The lint rule enforces it for both `@/` and relative imports.
 - The `@/` alias means `src/`. Cross-folder imports use it; imports within a feature are relative.
 - **Every file and folder is kebab-case**: `code-block.tsx`, `use-search.ts`, `home-page.module.css`. The lint rule enforces it.
@@ -46,10 +46,12 @@ The rules for working in `web/`: the React site, built with Vite to static asset
 ## State
 
 - **Server state is TanStack Query.** Everything that comes from the API, including the signed-in user, is a query or a mutation. A route's `loader` prefetches into the Query cache with `ensureQueryData`; the component reads with `useQuery` or `useSuspenseQuery`.
+- A query whose read can be refused by a read limit sets `refetchOnWindowFocus` and `refetchOnReconnect` to `refetchUnlessReadLimited` (`src/lib/read-limit.ts`). A refused read is then asked again only when the visitor presses Try again.
 - **After a mutation, the response is written into the cache** with `setQueryData` for the resource it changed, so the publisher sees the change at once (ADR 0006). Other queries it affects are invalidated. A mutation never refetches the resource it just received.
 - **The activity page is two queries:** the version (immutable, long-cached) and the listing (mutable). They are never merged into one request (ADR 0006).
 - **The signed-in user is a query** of the session endpoint, which answers 200 with no user for an anonymous visitor. Being anonymous is not an error state.
-- **The contribute wizard's draft** is a `useReducer` provided through context inside the contribute feature. The URL identifies the step. The draft is mirrored to `sessionStorage` so a reload keeps the pasted code, and is cleared on publish. Nothing else is stored in the browser.
+- **The contribute wizard's draft** is a `useReducer` provided through context inside the contribute feature. The URL identifies the step. The draft is mirrored to `sessionStorage` so a reload keeps the pasted code, and is cleared on publish.
+- **The visitor's analytics choice** is stored in `localStorage` by `src/lib/analytics/`, and is the one place the bar, the Privacy page's panel and the module read it from (ADR 0017). Google Analytics sets its own cookies only once the visitor has accepted. Nothing else is stored in the browser.
 - **URL state:** search text and filters live in the URL's search params and are parsed with Zod. The pagination cursor does not; a shared link opens page one.
 - **Theme** follows `prefers-color-scheme`. There is no toggle and nothing is stored in the browser.
 - No state library.
@@ -102,8 +104,8 @@ The rules for working in `web/`: the React site, built with Vite to static asset
 - Dialogs are native `<dialog>` opened with `showModal()`, and focus returns to the opener on close.
 - Each wizard step moves focus to its heading when it appears.
 - Feedback such as "Copied" is announced through a `role="status"` region that exists in the initial markup.
-- No request leaves the page except to our own origin and the Cloudflare analytics beacon (ADR 0009). `public/_headers` enforces it with a Content-Security-Policy on every page, and sets the other security headers. Pages never pass through the Worker, so this file is the only place page headers can be set.
-- The beacon is the one third-party script: a `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "…"}'>` in `index.html`, with the token from `infrastructure`'s `site-token` output. The token is not a secret.
+- No request leaves the page except to our own origin and Google Analytics' hosts, and those only after the visitor accepts (ADR 0017). `public/_headers` enforces it with a Content-Security-Policy on every page that lists Google's published hosts for Google Analytics 4, and sets the other security headers, including `Referrer-Policy: no-referrer`, which stays. Pages never pass through the Worker, so this file is the only place page headers can be set.
+- Google's `gtag.js` is the one third-party script. Our own module in `src/lib/analytics/` adds its script tag, only on `durables.dev` and only after the visitor accepts; there is no snippet in `index.html` and no analytics package. Every call to Google goes through that module, which drops calls made before consent. The measurement ID is a constant there; it is not a secret.
 - Publishers are shown by handle and initials, never by a provider-hosted avatar, which would be a request to another origin.
 
 ## Dependencies
@@ -126,6 +128,7 @@ The rules for working in `web/`: the React site, built with Vite to static asset
   - The router, Query and internal components are real. No module mocking.
   - Tests assert what a user sees and does, never component internals or state.
 - **Commands:**
+  - Outside the dev container (a dispatched specialist always is), run the setup that `.devcontainer/post-create.sh` would have run, before any test or lint: `npm exec --workspace e2e -- playwright install chromium`, `npm run get --workspace infrastructure`, `npm run build:types --workspace api`. A missing browser, `.gen/` or API types is a setup step to run, not a failure to report.
   - `npm test` in `web` runs both levels.
   - `npm run test:unit` and `npm run test:component` run one level alone.
   - The root `npm test` includes `web`.
@@ -152,7 +155,7 @@ The rules for working in `web/`: the React site, built with Vite to static asset
 4. An import from another feature's folder.
 5. A package that isn't on the approved list.
 6. A colour, font or radius that isn't a token from `tokens.css`. No gradients or shadows.
-7. A request to any origin other than our own, except the analytics beacon.
+7. A request to any origin other than our own, except Google Analytics' hosts through `src/lib/analytics/` after consent.
 8. An interactive element without an accessible name, or a form field without a label.
 9. A `div` or `span` with a click handler where a `button` or `a` belongs.
 10. Published source reformatted or reindented for display.

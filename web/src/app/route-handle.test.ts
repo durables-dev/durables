@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { showsContribute, showsFooter, showsSignIn } from "./route-handle";
+import {
+  pageViewTitle,
+  showsContribute,
+  showsCookieBar,
+  showsFooter,
+  showsSignIn,
+} from "./route-handle";
 
 test("shows the footer when no route sets a handle", () => {
   expect(showsFooter([{ handle: undefined }, { handle: undefined }])).toBe(
@@ -50,4 +56,39 @@ test("the Sign in link opts out independently of the Contribute button and foote
   );
   expect(showsContribute([{ handle: { signIn: false } }])).toBe(true);
   expect(showsFooter([{ handle: { signIn: false } }])).toBe(true);
+});
+
+test("may draw the cookie bar when no route sets a handle", () => {
+  expect(showsCookieBar([{ handle: undefined }, { handle: {} }])).toBe(true);
+});
+
+test("leaves out the cookie bar when any matched route opts out", () => {
+  expect(
+    showsCookieBar([{ handle: undefined }, { handle: { cookieBar: false } }]),
+  ).toBe(false);
+});
+
+test("the cookie bar opts out independently of the footer, Contribute and Sign in", () => {
+  expect(
+    showsCookieBar([
+      { handle: { footer: false, contribute: false, signIn: false } },
+    ]),
+  ).toBe(true);
+  expect(showsFooter([{ handle: { cookieBar: false } }])).toBe(true);
+});
+
+test("a view sends the deepest matched route's fixed title", () => {
+  expect(
+    pageViewTitle([
+      { handle: { pageViewTitle: "Outer" } },
+      { handle: { footer: false } },
+      { handle: { pageViewTitle: "Your profile" } },
+    ]),
+  ).toBe("Your profile");
+});
+
+test("a view of an address no route titles sends Page not found", () => {
+  expect(pageViewTitle([{ handle: undefined }, { handle: {} }])).toBe(
+    "Page not found",
+  );
 });

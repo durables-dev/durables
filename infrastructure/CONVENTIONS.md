@@ -21,7 +21,7 @@ The rules for working in `infrastructure/`: the CDK Terrain project that defines
 
 ## Where things go
 
-- One construct per concern in `src/`, named for what it holds: `storage.ts` (D1 and R2), `worker.ts` (worker, version, deployment, bindings, assets, observability), `domain.ts`, `analytics.ts`, `migrations.ts`. `main.ts` composes them and declares every variable; constructs never declare variables themselves.
+- One construct per concern in `src/`, named for what it holds: `storage.ts` (D1 and R2), `worker.ts` (worker, version, deployment, bindings, assets, observability), `domain.ts`, `migrations.ts`. `main.ts` composes them and declares every variable; constructs never declare variables themselves.
 - `src/config.ts` holds every non-secret value that is this project's own: names and the hostname. A construct never hard-codes a name.
 - The Cloudflare account and zone IDs are not secret but are kept out of the repo. `main.ts` declares them as plain `TerraformVariable`s (`cloudflare_account_id`, `cloudflare_zone_id`) and passes them to each construct as props.
 - `src/wrangler-config.ts` reads `api/wrangler.toml` at synth. The compatibility date, flags, binding names and rate limits come from there, never from a second copy here (ADR 0004).
@@ -36,7 +36,7 @@ The rules for working in `infrastructure/`: the CDK Terrain project that defines
 - Workers Logs is enabled on the Worker, with invocation logs. `api`'s logging rules depend on it.
 - Rate limits are `ratelimit` bindings, read from `api/wrangler.toml` (ADR 0006).
 - The custom domain is the apex, proxied. `web`'s CSP and the API's Cache API assume it.
-- Web Analytics is created with auto-injection off; its `site-token` output is what `web/index.html`'s beacon uses (ADR 0009).
+- There is no Web Analytics site. Site analytics are Google Analytics, whose property is set up by hand and recorded in ADR 0017, outside this project. The first deploy after the `Analytics` construct is removed destroys the old Cloudflare site; nothing is done by hand.
 - Construct ids are stable. Renaming one on an existing resource uses `moveTo`, because the Terraform address derives from the id and a plain rename destroys and recreates the resource.
 
 ## Migrations
@@ -50,7 +50,7 @@ The rules for working in `infrastructure/`: the CDK Terrain project that defines
 - Secrets are sensitive `TerraformVariable`s declared in `main.ts` and supplied as `TF_VAR_*` environment variables at deploy. Provider and backend settings (`CLOUDFLARE_API_TOKEN`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SSE_CUSTOMER_KEY`, and `AWS_ENDPOINT_URL_S3`, the R2 endpoint `https://<account-id>.r2.cloudflarestorage.com`) are read by Terraform, never by TypeScript. A backend cannot read Terraform variables, so the endpoint is an environment variable.
 - Nothing in TypeScript reads the environment or a file for a secret, token or ID. What TypeScript reads lands in `cdktf.out`.
 - State is in R2 (`S3Backend` in `main.ts`), with lockfile locking and a customer-supplied encryption key. The state bucket and its token exist outside this project and are created by hand. Reading state is reading production's secrets; the token is scoped to that bucket alone.
-- The deploy token carries only what the resources need: Workers, D1 (including write, for migrations), R2, DNS, Account Settings (analytics). The R2 state token is a separate token.
+- The deploy token carries only what the resources need: Workers, D1 (including write, for migrations), R2, DNS, Account Settings (analytics, taken off once the release that removes Web Analytics has deployed), Bot Management (write, on the zone, for the crawler policy). The R2 state token is a separate token.
 
 ## Deploying
 
@@ -72,7 +72,7 @@ The rules for working in `infrastructure/`: the CDK Terrain project that defines
 - Before handing back, run `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run synth`, then `terraform validate` on `cdktf.out/stacks/durables` after `terraform init -backend=false`, which checks attribute names against the real provider schema.
 - **Deliberately not tested here:** that resources behave once created, which `api`'s tests and the deployed site cover; the migration step, which only runs in a real deploy.
 - **Owed to `api`:** the Worker's bindings, compatibility date and flags match `wrangler.toml`; Workers Logs is on; the rate-limit bindings the API calls exist.
-- **Owed to `web`:** the `site-token` output, and a proxied custom domain.
+- **Owed to `web`:** a proxied custom domain.
 
 ## Deliberately the specialist's call
 

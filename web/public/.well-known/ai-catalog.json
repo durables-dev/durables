@@ -1,0 +1,10 @@
+{
+  "specVersion": "0.9",
+  "entries": [
+    {
+      "identifier": "urn:air:durables.dev:durables:mcp",
+      "type": "application/mcp-server-card+json",
+      "url": "https://durables.dev/mcp/server-card"
+    }
+  ]
+}

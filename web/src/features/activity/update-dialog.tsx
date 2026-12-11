@@ -16,7 +16,8 @@ export interface UpdateDialogProps {
 // "Update {version}": the heading, the note that only the viewed version changes, then the
 // description field, the note on what can't be changed here and the buttons. Cancel, the close button and Escape all close it
 // without saving. Each close starts the form afresh, so the next opening shows the saved
-// description rather than an abandoned edit.
+// description rather than an abandoned edit. A saved description can reach this dialog after
+// the close that follows the save, so a new description starts the form afresh too.
 export function UpdateDialog({
   dialogRef,
   onClose,
@@ -72,7 +73,7 @@ export function UpdateDialog({
         Anything about how the activity behaves needs a new version instead.
       </p>
       <UpdateForm
-        key={opening}
+        key={`${String(opening)}:${description}`}
         address={address}
         description={description}
         onCancel={close}

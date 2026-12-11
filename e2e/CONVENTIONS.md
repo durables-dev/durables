@@ -15,7 +15,7 @@ The rules for working in `e2e/`: the Playwright flow tests that drive the real s
 ## Tooling is the style guide
 
 - The shared tooling applies: Prettier, typescript-eslint, TypeScript 6 with `@tsconfig/strictest`. `npm run format:check`, `npm run lint` and `npm run typecheck` must pass. `no-floating-promises` is the rule that matters most here: an un-awaited assertion passes silently.
-- Playwright 1.64, pinned with `@playwright/test`; the browser build is installed by the dev container to match it.
+- Playwright 1.64, pinned with `@playwright/test`; the browser build is installed by the dev container, or by the setup line below, to match it.
 
 ## Where things go
 
@@ -31,6 +31,7 @@ The rules for working in `e2e/`: the Playwright flow tests that drive the real s
 - **Journeys and small tests.** One test per Definition-of-done outcome walks the whole flow and is tagged `@journey`; everything else is a small test that creates its state through the API with the `request` fixture and tests one thing.
 - **Data is created per test, with unique names.** Handles derive from the worker index, activity names from `testInfo.testId`. Nothing is cleaned up; the local stores are disposable.
 - **Sign-in is per worker.** A worker-scoped fixture signs in once through the fake provider's page with a unique identity, saves the browser state, and every test in that worker reuses it. Tests that need an anonymous visitor opt out with an empty `storageState`.
+- **An analytics choice is already stored.** A fixture in `fixtures.ts` starts every test with a choice in the browser's storage, so the consent bar doesn't cover the page (ADR 0017). The bar's own tests opt out and start with none. e2e runs on localhost, so nothing reaches Google either way.
 - **Locators** are `getByRole` first, then `getByLabel` and `getByText`, chained or filtered until unique. A missing accessible name is fixed in `web`, not worked around.
 - **Assertions** are the auto-retrying `expect(locator)` matchers, awaited. No `waitForTimeout`.
 - **Accessibility:** every page a test lands on gets `await expectAccessible()`, which asserts no WCAG 2.1 A/AA violations and attaches axe's results to the report.
@@ -56,6 +57,7 @@ The rules for working in `e2e/`: the Playwright flow tests that drive the real s
 ## Test levels
 
 - **Commands:** `npm run e2e` at the root, or `npm test` in `e2e`. `npx playwright test --grep @journey` runs the journeys alone. `npx playwright show-report` opens the last report after a failure.
+- Outside the dev container (a dispatched specialist always is), run the setup that `.devcontainer/post-create.sh` would have run, before any test or lint: `npm exec --workspace e2e -- playwright install chromium`, `npm run get --workspace infrastructure`, `npm run build:types --workspace api`. A missing browser, `.gen/` or API types is a setup step to run, not a failure to report.
 - Before handing back, run `npm run format:check`, `npm run lint`, `npm run typecheck` and `npm run e2e`.
 - **Deliberately not tested here:** anything a component test in `web` or an integration test in `api` can prove; browsers other than Chromium; visual appearance; the deployed site.
 - **Owed by `web`:** the accessibility rules in its conventions, and an `h1` on every page, which is how a test knows it arrived.
